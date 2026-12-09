@@ -1,0 +1,152 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HIMAGINE.Editor.EditorWindow"
+        Title="HIMAGINE Studio"
+        Background="#0A0A0F"
+        Width="1480" Height="860">
+
+  <Window.Styles>
+    <Style Selector="Button.toolBtn">
+      <Setter Property="Background" Value="#181822"/>
+      <Setter Property="Foreground" Value="#E0E0EA"/>
+      <Setter Property="BorderBrush" Value="#2E2E38"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="11,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.toolBtn:pointerover">
+      <Setter Property="Background" Value="#232332"/>
+      <Setter Property="BorderBrush" Value="#FFC94A"/>
+    </Style>
+    <Style Selector="Button.accentBtn">
+      <Setter Property="Background" Value="#FFC94A"/>
+      <Setter Property="Foreground" Value="#141418"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="14,6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.accentBtn:pointerover">
+      <Setter Property="Background" Value="#FFD770"/>
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="46,*,260">
+    <!-- Top HENGINE-style Workspace & Mode Bar -->
+    <Border Grid.Row="0" Background="#111118" BorderBrush="#262632" BorderThickness="0,0,0,1" Padding="14,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="HIMAGINE" FontSize="15" FontWeight="Bold" Foreground="#FFC94A"/>
+          <TextBlock x:Name="TxtProjectName" Text="Untitled" FontSize="13" Foreground="#D8D8E4"/>
+          <TextBlock x:Name="TxtResolution" Text="1920x1080 · 60fps" FontSize="11.5" Foreground="#888899" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- Studio Mode Tabs (CapCut / After Effects / DaVinci Resolve) -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+          <Button x:Name="ModeEdit" Content="Edit" Classes="accentBtn"/>
+          <Button x:Name="ModeMotion" Content="Motion (AE)" Classes="toolBtn"/>
+          <Button x:Name="ModeColor" Content="Color (Resolve)" Classes="toolBtn"/>
+          <Button x:Name="ModeAudio" Content="Audio" Classes="toolBtn"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock x:Name="TxtStatus" Text="HLIB.Imaging Ready" FontSize="11.5" Foreground="#888899" VerticalAlignment="Center"/>
+          <Button x:Name="BtnExportJson" Content="Export" Classes="accentBtn"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Main 3-Column Studio Body: Media/FX | Live Preview | Inspector -->
+    <Grid Grid.Row="1" ColumnDefinitions="260,*,310">
+      <!-- Left Panel: Media Pool & Quick Generators -->
+      <Border Grid.Column="0" Background="#111118" BorderBrush="#262632" BorderThickness="0,0,1,0" Padding="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="MEDIA &amp; LAYERS" FontSize="11.5" FontWeight="Bold" Foreground="#888899"/>
+          <Button x:Name="BtnAddVideo" Content="+ Add Video Clip" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+          <Button x:Name="BtnAddOverlay" Content="+ Add Motion / FX Layer" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+          <Button x:Name="BtnAddText" Content="+ Add Title / Caption" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+          <Button x:Name="BtnAddAudio" Content="+ Add Audio Track Clip" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+
+          <Separator Background="#262632" Margin="0,6"/>
+          <TextBlock Text="COLOR PRESETS (RESOLVE)" FontSize="11.5" FontWeight="Bold" Foreground="#888899"/>
+          <Button x:Name="BtnPresetNeutral" Content="Rec.709 Neutral" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+          <Button x:Name="BtnPresetTealOrange" Content="Cinema Teal &amp; Amber" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+          <Button x:Name="BtnPresetNoir" Content="High-Contrast Noir" Classes="toolBtn" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Center Panel: Live HLIB.Imaging Preview Viewport + Transport -->
+      <Grid Grid.Column="1" RowDefinitions="*,44" Background="#07070B">
+        <Border Grid.Row="0" Margin="16" Background="#000000" BorderBrush="#262632" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+          <Image x:Name="PreviewImage" Stretch="Uniform"/>
+        </Border>
+
+        <!-- Transport Bar -->
+        <Border Grid.Row="1" Background="#111118" BorderBrush="#262632" BorderThickness="0,1,0,1" Padding="14,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock x:Name="TxtTimecode" Text="00:00.00 / 00:10.00" FontFamily="monospace" FontSize="12.5" Foreground="#FFC94A" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+              <Button x:Name="BtnRewind" Content="⏮" Classes="toolBtn"/>
+              <Button x:Name="BtnPlayPause" Content="▶ Play" Classes="accentBtn"/>
+              <Button x:Name="BtnSplit" Content="✂ Split" Classes="toolBtn"/>
+              <Button x:Name="BtnAddKeyframe" Content="◆ Keyframe" Classes="toolBtn"/>
+            </StackPanel>
+            <ToggleButton x:Name="BtnMuteAudio" Grid.Column="2" Content="Mute Audio" FontSize="12" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Right Panel: After Effects Transform + DaVinci Resolve Color Inspector -->
+      <Border Grid.Column="2" Background="#111118" BorderBrush="#262632" BorderThickness="1,0,0,0" Padding="14">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock Text="MOTION &amp; TRANSFORM (AE)" FontSize="11.5" FontWeight="Bold" Foreground="#FFC94A"/>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblScale" Text="Scale: 1.00x" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderScale" Minimum="0.3" Maximum="2.0" Value="1.0"/>
+            </StackPanel>
+
+            <Separator Background="#262632"/>
+            <TextBlock Text="COLOR GRADE (RESOLVE)" FontSize="11.5" FontWeight="Bold" Foreground="#FFC94A"/>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblExposure" Text="Exposure: 0.00" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderExposure" Minimum="-1.5" Maximum="1.5" Value="0.0"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblContrast" Text="Contrast: 1.00" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderContrast" Minimum="0.4" Maximum="1.8" Value="1.0"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblSaturation" Text="Saturation: 1.00" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderSaturation" Minimum="0.0" Maximum="2.0" Value="1.0"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblTemp" Text="Temperature: 0.00" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderTemp" Minimum="-1.0" Maximum="1.0" Value="0.0"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LblVignette" Text="Vignette: 0.00" FontSize="12" Foreground="#D8D8E4"/>
+              <Slider x:Name="SliderVignette" Minimum="0.0" Maximum="1.0" Value="0.15"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!-- Bottom Multi-Track Timeline -->
+    <Border Grid.Row="2" Background="#0D0D13" BorderBrush="#262632" BorderThickness="0,1,0,0" Padding="10">
+      <Grid RowDefinitions="26,*">
+        <Grid ColumnDefinitions="150,*">
+          <TextBlock Text="TIMELINE TRACKS" FontSize="11" FontWeight="Bold" Foreground="#888899" VerticalAlignment="Center"/>
+          <Slider x:Name="TimelineScrub" Grid.Column="1" Minimum="0" Maximum="10" Value="0" VerticalAlignment="Center"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+          <StackPanel x:Name="TimelineRows" Spacing="6" Margin="0,6,0,0"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

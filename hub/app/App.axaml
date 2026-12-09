@@ -1,0 +1,33 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HIMAGINE.Hub.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector=":is(Control)">
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    </Style>
+  </Application.Styles>
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- Exact HENGINE Hub dark theme palette -->
+      <Color x:Key="BgMain">#0A0A0F</Color>
+      <Color x:Key="BgSidebar">#111118</Color>
+      <Color x:Key="BgCard">#14141D</Color>
+      <Color x:Key="BgCardHover">#1B1B26</Color>
+      <Color x:Key="AccentYellow">#FFC94A</Color>
+      <Color x:Key="AccentYellowDark">#FFB020</Color>
+      <Color x:Key="TextPrimary">#F0F0F5</Color>
+      <Color x:Key="TextSecondary">#888899</Color>
+      <Color x:Key="BorderColor">#2E2E38</Color>
+
+      <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMain}"/>
+      <SolidColorBrush x:Key="BgSidebarBrush" Color="{StaticResource BgSidebar}"/>
+      <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCard}"/>
+      <SolidColorBrush x:Key="AccentYellowBrush" Color="{StaticResource AccentYellow}"/>
+      <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}"/>
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}"/>
+      <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

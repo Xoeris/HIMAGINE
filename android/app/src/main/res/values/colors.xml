@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HIDE Android Material 3 Brand Palette -->
+    <color name="yellow_primary">#FFD600</color>
+    <color name="yellow_on_primary">#000000</color>
+    <color name="yellow_primary_variant">#FFB000</color>
+    <color name="md_theme_dark_background">#0F0F0F</color>
+    <color name="md_theme_dark_surface">#0F0F0F</color>
+    <color name="md_theme_dark_surfaceVariant">#1A1A1E</color>
+    <color name="md_theme_dark_onSurface">#E4E3DB</color>
+    <color name="md_theme_dark_onSurfaceVariant">#C3C7CF</color>
+    <color name="md_theme_dark_outlineVariant">#2C2C30</color>
+
+    <!-- CapCut Reference Editor Accents (photo_2026-12-09_15-11-53.jpg) -->
+    <color name="editor_canvas_bg">#0A0B0E</color>
+    <color name="editor_panel_bg">#141519</color>
+    <color name="editor_pill_bg">#23252C</color>
+    <color name="editor_export_cyan">#5AC8D8</color>
+    <color name="editor_badge_orange">#FF7A1A</color>
+    <color name="editor_playhead_white">#FFFFFFFF</color>
+</resources>

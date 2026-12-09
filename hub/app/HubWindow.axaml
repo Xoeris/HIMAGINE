@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HIMAGINE.Hub.HubWindow"
+        Title="HIMAGINE Hub"
+        Background="#0A0A0F"
+        Width="1280" Height="740">
+
+  <Window.Styles>
+    <Style Selector="Button.navButton">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#888899"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="Margin" Value="0,2"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.navButton:pointerover">
+      <Setter Property="Background" Value="#18181E"/>
+      <Setter Property="Foreground" Value="#F0F0F5"/>
+    </Style>
+    <Style Selector="Button.navButtonActive">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Background" Value="#18140A"/>
+      <Setter Property="Foreground" Value="#FFC94A"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="BorderThickness" Value="2,0,0,0"/>
+      <Setter Property="BorderBrush" Value="#FFC94A"/>
+      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="Margin" Value="0,2"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.accentFlat">
+      <Setter Property="Background" Value="#FFC94A"/>
+      <Setter Property="Foreground" Value="#141418"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="16,9"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.accentFlat:pointerover">
+      <Setter Property="Background" Value="#FFD770"/>
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="240,*">
+    <!-- Left HENGINE-style Navigation Sidebar -->
+    <Border Grid.Column="0" Background="#111118" BorderBrush="#24242E" BorderThickness="0,0,1,0" Padding="14,18">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="4,0,4,20">
+          <TextBlock Text="HIMAGINE" FontSize="20" FontWeight="Bold" Foreground="#FFC94A"/>
+          <TextBlock Text="Studio Hub · HLIB.Imaging" FontSize="11.5" Foreground="#888899"/>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+          <Border Background="#181822" BorderBrush="#2E2E38" BorderThickness="1" CornerRadius="8" Padding="10">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Runtime" FontSize="11" Foreground="#888899"/>
+              <TextBlock Text="HLIB.Imaging C ABI v0.1" FontSize="12" FontWeight="SemiBold" Foreground="#F0F0F5"/>
+            </StackPanel>
+          </Border>
+          <Button x:Name="BtnLaunchBlank" Content="+ New Composition" Classes="accentFlat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <Button x:Name="NavProjects" Content="Projects" Classes="navButtonActive"/>
+          <Button x:Name="NavTemplates" Content="Templates (AE · Resolve · CapCut)" Classes="navButton"/>
+          <Button x:Name="NavMedia" Content="Media &amp; LUT Library" Classes="navButton"/>
+          <Button x:Name="NavSettings" Content="Preferences" Classes="navButton"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Right Content Area -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="28,24">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="HeaderTitle" Text="Recent Projects" FontSize="24" FontWeight="Bold" Foreground="#F0F0F5"/>
+          <TextBlock x:Name="HeaderSubtitle" Text="After Effects motion, DaVinci Resolve grading, and CapCut speed-edit studio" FontSize="13" Foreground="#888899"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBox x:Name="SearchBox" Width="240" PlaceholderText="Search projects or templates…" Background="#14141D" BorderBrush="#2E2E38"/>
+          <Button x:Name="BtnOpenEditor" Content="Open Studio" Classes="accentFlat"/>
+        </StackPanel>
+      </Grid>
+
+      <ScrollViewer Grid.Row="1">
+        <StackPanel x:Name="ContentHost" Spacing="12"/>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

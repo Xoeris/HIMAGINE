@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>HIMAGINE</AssemblyName>
+    <RootNamespace>HIMAGINE.Editor</RootNamespace>
+    <Product>HIMAGINE Studio</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\HIMAGINE.Shared.csproj" />
+  </ItemGroup>
+
+  <!-- Copy locally built HLIB native shared libraries when present -->
+  <ItemGroup>
+    <_HlibNatives Include="..\..\..\..\..\libraries\open-source\HLIB\build\libhlib_c.so;..\..\..\..\..\libraries\open-source\HLIB\build\libhlib_imaging_c.so"
+                  Condition="Exists('..\..\..\..\..\libraries\open-source\HLIB\build\libhlib_imaging_c.so')" />
+    <Content Include="@(_HlibNatives)">
+      <Link>%(_HlibNatives.Filename)%(_HlibNatives.Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

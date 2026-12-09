@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HIMAGINE</string>
+    <string name="hub_subtitle">Motion · Color · Cut (HLIB.Imaging)</string>
+    <string name="new_project">+ New Project</string>
+    <string name="export_label">Export</string>
+    <string name="export_draft_label">Export Draft</string>
+</resources>
