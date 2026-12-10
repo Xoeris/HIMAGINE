@@ -9,7 +9,9 @@ public sealed record ClipModel(
     TrackKind TrackKind,
     double StartSec,
     double DurationSec,
-    uint AccentRgba);
+    uint AccentRgba,
+    string? SourcePath = null,
+    double SourceInSec = 0.0);
 
 /// <summary>
 /// High-level composition session backed by the native HLIB.Imaging C ABI (libhlib_imaging_c).
@@ -71,6 +73,30 @@ public sealed class CompositionSession : IDisposable
         return model;
     }
 
+    /// <summary>Imports a real media file: probes it and places it at the end of the video or audio track.</summary>
+    public ClipModel? ImportMedia(string path)
+    {
+        var info = MediaDecoder.Probe(path);
+        if (info is null) return null;
+        var kind = info.HasVideo ? TrackKind.Video : TrackKind.Audio;
+        var track = info.HasVideo ? VideoTrackId : AudioTrackId;
+        var start = _clips.Where(c => c.TrackId == track).Select(c => c.StartSec + c.DurationSec).DefaultIfEmpty(0).Max();
+        var name = Path.GetFileName(path);
+        var color = info.HasVideo ? 0xFFFFC94Au : 0xFF34D399u;
+        var id = _native.AddClip(track, name, info.Path, start, info.DurationSec, color);
+        var model = new ClipModel(track, id, name, kind, start, info.DurationSec, color, info.Path);
+        _clips.Add(model);
+        return model;
+    }
+
+    /// <summary>The topmost decodable video clip under the playhead and the source time within it.</summary>
+    public (ClipModel Clip, double SourceSec)? ActiveMediaAt(double timeSec)
+    {
+        var clip = _clips.LastOrDefault(c => c.TrackKind == TrackKind.Video && c.SourcePath is not null
+            && timeSec >= c.StartSec && timeSec < c.StartSec + c.DurationSec);
+        return clip is null ? null : (clip, clip.SourceInSec + timeSec - clip.StartSec);
+    }
+
     public bool SplitAt(double playheadSec)
     {
         for (var i = 0; i < _clips.Count; i++)
@@ -84,7 +110,7 @@ public sealed class CompositionSession : IDisposable
                     var leftDur = playheadSec - cl.StartSec;
                     var rightDur = cl.DurationSec - leftDur;
                     _clips[i] = cl with { DurationSec = leftDur };
-                    _clips.Insert(i + 1, cl with { ClipId = rightId, Name = cl.Name + " (Part 2)", StartSec = playheadSec, DurationSec = rightDur });
+                    _clips.Insert(i + 1, cl with { ClipId = rightId, Name = cl.Name + " (Part 2)", StartSec = playheadSec, DurationSec = rightDur, SourceInSec = cl.SourceInSec + leftDur });
                     return true;
                 }
             }
@@ -112,8 +138,41 @@ public sealed class CompositionSession : IDisposable
 
     public void SetAudioMuted(bool muted) => _native.SetTrackMuted(AudioTrackId, muted);
 
-    public void RenderFrame(double timeSec, int width, int height, byte[] rgbaBuffer) =>
+    /// <summary>
+    /// Renders the composition, then puts the decoded picture of the active media clip under it. With
+    /// <paramref name="decode"/> false only already-decoded frames are used (the caller decodes in the background).
+    /// Returns false when a media frame was needed but not ready.
+    /// </summary>
+    public bool RenderFrame(double timeSec, int width, int height, byte[] rgbaBuffer, bool decode = true)
+    {
         _native.RenderFrame(timeSec, width, height, rgbaBuffer);
+        if (ActiveMediaAt(timeSec) is not { } active) return true;
+        byte[]? frame;
+        if (decode) frame = MediaDecoder.DecodeFrame(active.Clip.SourcePath!, active.SourceSec, width, height);
+        else MediaDecoder.TryGetCachedFrame(active.Clip.SourcePath!, active.SourceSec, width, height, out frame);
+        if (frame is null) return false;
+        Buffer.BlockCopy(frame, 0, rgbaBuffer, 0, Math.Min(frame.Length, rgbaBuffer.Length));
+        ApplyGrade(rgbaBuffer, ActiveGrade);
+        return true;
+    }
+
+    /// <summary>The grade the native clips get (exposure, contrast, saturation, temperature), applied to decoded pixels.</summary>
+    private static void ApplyGrade(byte[] frame, ColorGradeParams g)
+    {
+        float exp = MathF.Pow(2f, g.Exposure), con = g.Contrast, sat = g.Saturation, temp = g.Temperature;
+        if (g.Exposure == 0 && con == 1 && sat == 1 && temp == 0) return;
+        for (var i = 0; i + 3 < frame.Length; i += 4)
+        {
+            float r = frame[i] / 255f * exp, gg = frame[i + 1] / 255f * exp, b = frame[i + 2] / 255f * exp;
+            r = (r - 0.5f) * con + 0.5f; gg = (gg - 0.5f) * con + 0.5f; b = (b - 0.5f) * con + 0.5f;
+            var l = 0.2126f * r + 0.7152f * gg + 0.0722f * b;
+            r = l + (r - l) * sat; gg = l + (gg - l) * sat; b = l + (b - l) * sat;
+            r += temp * 0.1f; b -= temp * 0.1f;
+            frame[i] = (byte)Math.Clamp(r * 255f, 0, 255);
+            frame[i + 1] = (byte)Math.Clamp(gg * 255f, 0, 255);
+            frame[i + 2] = (byte)Math.Clamp(b * 255f, 0, 255);
+        }
+    }
 
     public string ExportJson() => _native.ExportJson();
 

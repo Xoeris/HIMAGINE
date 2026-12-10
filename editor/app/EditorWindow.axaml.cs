@@ -5,6 +5,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Controls.Shapes;
 using Avalonia.Threading;
 using HIMAGINE.Shared;
 using HLIB.Imaging;
@@ -49,7 +51,8 @@ public sealed partial class EditorWindow : Window
         BtnPlayPause.Click += (_, _) =>
         {
             _playing = !_playing;
-            BtnPlayPause.Content = _playing ? "⏸ Pause" : "▶ Play";
+            PlayLabel.Text = _playing ? "Pause" : "Play";
+            PlayIcon.Icon = _playing ? "pause" : "play";
         };
         BtnRewind.Click += (_, _) => { _playheadSec = 0; TimelineScrub.Value = 0; RenderPreview(); };
         BtnSplit.Click += (_, _) =>
@@ -100,9 +103,31 @@ public sealed partial class EditorWindow : Window
             TxtStatus.Text = $"Exported composition ({json.Length} bytes JSON)";
         };
 
+        BtnImportMedia.Click += async (_, _) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+            {
+                Title = "Import media", AllowMultiple = true,
+                FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Video, audio and images")
+                    { Patterns = new[] { "*.mp4", "*.mov", "*.mkv", "*.webm", "*.avi", "*.m4v", "*.wav", "*.mp3", "*.flac", "*.ogg", "*.m4a", "*.aac", "*.png", "*.jpg", "*.jpeg" } } }
+            });
+            foreach (var f in files) if (f.TryGetLocalPath() is { } p) ImportMedia(p);
+        };
+        foreach (var p in Program.ImportPaths) ImportMedia(p);
+
         Closed += (_, _) => { _timer.Stop(); _session.Dispose(); };
 
         OnGradeChanged();
+        RebuildTimelineUi();
+        RenderPreview();
+    }
+
+    private void ImportMedia(string path)
+    {
+        if (!MediaDecoder.IsAvailable) { TxtStatus.Text = "Import needs ffmpeg and ffprobe on PATH"; return; }
+        var clip = _session.ImportMedia(path);
+        TxtStatus.Text = clip is null ? $"Could not read {System.IO.Path.GetFileName(path)}" : $"Imported {clip.Name} ({clip.DurationSec:0.00}s)";
+        if (clip is null) return;
         RebuildTimelineUi();
         RenderPreview();
     }
@@ -143,66 +168,142 @@ public sealed partial class EditorWindow : Window
         RenderPreview();
     }
 
+    private const double PxPerSec = 70;
     private void RebuildTimelineUi()
     {
         TimelineRows.Children.Clear();
         TimelineScrub.Maximum = _session.DurationSeconds;
-        var lanes = new (string Label, TrackKind Kind, string Color)[]
+        var totalW = _session.DurationSeconds * PxPerSec;
+        // ruler row
+        var ruler = new Canvas { Width = totalW, Height = 22, HorizontalAlignment = HorizontalAlignment.Left };
+        for (int sec = 0; sec <= (int)_session.DurationSeconds; sec++)
         {
-            ("V1 · Video", TrackKind.Video, "#FFC94A"),
-            ("V2 · Motion/FX", TrackKind.Effect, "#A855F7"),
-            ("T1 · Text", TrackKind.Text, "#5AC8D8"),
-            ("A1 · Audio", TrackKind.Audio, "#34D399"),
+            ruler.Children.Add(new Border { Width = 1, Height = sec % 1 == 0 ? 8 : 4, Background = SolidColorBrush.Parse("#5A5A62"), [Canvas.LeftProperty] = sec * PxPerSec, [Canvas.TopProperty] = 14.0 });
+            var tl = new TextBlock { Text = $"{sec:00}:00f", FontSize = 10, Foreground = SolidColorBrush.Parse("#9A9AA2") };
+            Canvas.SetLeft(tl, sec * PxPerSec + 4);
+            ruler.Children.Add(tl);
+        }
+        var rulerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("300,*"), Height = 22, Background = SolidColorBrush.Parse("#1A1A1A") };
+        Grid.SetColumn(ruler, 1);
+        rulerRow.Children.Add(ruler);
+        TimelineRows.Children.Add(rulerRow);
+        var layerIcons = new Dictionary<TrackKind, string>
+        {
+            [TrackKind.Video] = "film", [TrackKind.Effect] = "effects", [TrackKind.Text] = "text", [TrackKind.Audio] = "music"
         };
-
-        foreach (var lane in lanes)
+        int index = 0;
+        foreach (var clip in _session.Clips.OrderBy(c => c.TrackKind).ThenBy(c => c.StartSec))
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*"), Height = 40 };
-            row.Children.Add(new Border
+            index++;
+            var accent = Color.FromUInt32(clip.AccentRgba);
+            var row = new Grid
             {
-                Background = SolidColorBrush.Parse("#14141D"),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 0),
-                Child = new TextBlock { Text = lane.Label, FontSize = 12, Foreground = SolidColorBrush.Parse("#D0D0DF"), VerticalAlignment = VerticalAlignment.Center }
-            });
-
-            var trackPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0, 0, 0) };
-            foreach (var clip in _session.Clips.Where(c => c.TrackKind == lane.Kind))
+                ColumnDefinitions = new ColumnDefinitions("300,*"),
+                Height = 26,
+                Background = SolidColorBrush.Parse(index % 2 == 0 ? "#222222" : "#1E1E1E")
+            };
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            label.Children.Add(new SvgIcon { Icon = "eye", Width = 12, Height = 12, Foreground = SolidColorBrush.Parse("#9A9AA2"), VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(accent), VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new TextBlock { Text = index.ToString(), FontSize = 11, Foreground = SolidColorBrush.Parse("#9A9AA2"), Width = 16, VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new SvgIcon { Icon = layerIcons[clip.TrackKind], Width = 13, Height = 13, Foreground = SolidColorBrush.Parse("#B8B8C0"), VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new TextBlock { Text = clip.Name, FontSize = 12, Foreground = SolidColorBrush.Parse("#E8E8EE"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 190 });
+            row.Children.Add(label);
+            var lane = new Canvas { Width = totalW, Height = 26, HorizontalAlignment = HorizontalAlignment.Left };
+            var bar = new Border
             {
-                var width = Math.Max(90, clip.DurationSec * 72);
-                trackPanel.Children.Add(new Border
-                {
-                    Width = width,
-                    Height = 36,
-                    CornerRadius = new CornerRadius(6),
-                    Background = SolidColorBrush.Parse("#1E1E2C"),
-                    BorderBrush = SolidColorBrush.Parse(lane.Color),
-                    BorderThickness = new Thickness(1.5),
-                    Padding = new Thickness(8, 0),
-                    Child = new TextBlock
-                    {
-                        Text = $"{clip.Name} ({clip.DurationSec:0.0}s)",
-                        FontSize = 11.5,
-                        Foreground = SolidColorBrush.Parse("#F0F0F5"),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    }
-                });
-            }
-            Grid.SetColumn(trackPanel, 1);
-            row.Children.Add(trackPanel);
+                Width = Math.Max(6, clip.DurationSec * PxPerSec),
+                Height = 18,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(accent, 0.75),
+                BorderBrush = new SolidColorBrush(accent),
+                BorderThickness = new Thickness(1)
+            };
+            if (clip.SourcePath is not null) bar.Child = BuildClipContent(clip, bar.Width, accent);
+            Canvas.SetLeft(bar, clip.StartSec * PxPerSec);
+            Canvas.SetTop(bar, 4);
+            lane.Children.Add(bar);
+            Grid.SetColumn(lane, 1);
+            row.Children.Add(lane);
             TimelineRows.Children.Add(row);
         }
     }
+    private const int ThumbW = 32, ThumbH = 18;
+    private readonly Dictionary<string, float[]?> _peaks = new();
+
+    /// <summary>Real content for a media clip bar: a decoded thumbnail for video, the waveform for audio.</summary>
+    private Control BuildClipContent(ClipModel clip, double barW, Color accent)
+    {
+        var lane = new Canvas { Width = barW, Height = 16, ClipToBounds = true };
+        if (clip.TrackKind == TrackKind.Video)
+        {
+            var thumb = new Image { Width = ThumbW, Height = 16, Stretch = Stretch.UniformToFill };
+            lane.Children.Add(thumb);
+            var path = clip.SourcePath!;
+            var at = clip.SourceInSec;
+            _ = Task.Run(() => MediaDecoder.DecodeFrame(path, at, ThumbW, ThumbH)).ContinueWith(t =>
+            {
+                if (t.Result is not { } px) return;
+                var bmp = new WriteableBitmap(new PixelSize(ThumbW, ThumbH), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
+                using (var fb = bmp.Lock()) Marshal.Copy(px, 0, fb.Address, px.Length);
+                thumb.Source = bmp;
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+            lane.Children.Add(new TextBlock { Text = clip.Name, FontSize = 10, Foreground = Brushes.White, [Canvas.LeftProperty] = ThumbW + 4.0, [Canvas.TopProperty] = 1.0 });
+        }
+        else
+        {
+            var poly = new Polyline { Stroke = new SolidColorBrush(Colors.White, 0.85), StrokeThickness = 1 };
+            lane.Children.Add(poly);
+            var path = clip.SourcePath!;
+            var buckets = Math.Max(8, (int)barW / 2);
+            void Draw(float[]? peaks)
+            {
+                if (peaks is null) return;
+                // Only the part of the source the clip uses.
+                var info = MediaDecoder.Probe(path);
+                var total = info?.DurationSec ?? clip.DurationSec;
+                var pts = new Points();
+                for (var x = 0; x < (int)barW; x += 2)
+                {
+                    var src = clip.SourceInSec + x / barW * clip.DurationSec;
+                    var idx = Math.Clamp((int)(src / total * peaks.Length), 0, peaks.Length - 1);
+                    var a = peaks[idx] * 7;
+                    pts.Add(new Point(x, 8 - a)); pts.Add(new Point(x + 1, 8 + a));
+                }
+                poly.Points = pts;
+            }
+            if (_peaks.TryGetValue(path, out var cachedPeaks)) Draw(cachedPeaks);
+            else _ = Task.Run(() => MediaDecoder.AudioPeaks(path, 2048)).ContinueWith(t =>
+            {
+                _peaks[path] = t.Result;
+                Draw(t.Result);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        return lane;
+    }
+
+    private bool _decoding;
 
     private void RenderPreview()
     {
-        _session.RenderFrame(_playheadSec, PreviewW, PreviewH, _rgba);
+        // While playing, frames decode in the background and the preview shows the last ready one.
+        var t = _playheadSec;
+        if (!_session.RenderFrame(t, PreviewW, PreviewH, _rgba, decode: !_playing) && !_decoding && _session.ActiveMediaAt(t) is { } active)
+        {
+            _decoding = true;
+            var path = active.Clip.SourcePath!;
+            _ = Task.Run(() =>
+            {
+                for (var k = 0; k < 6; k++) MediaDecoder.DecodeFrame(path, active.SourceSec + k / 30.0, PreviewW, PreviewH);
+            }).ContinueWith(_ => { _decoding = false; }, TaskScheduler.FromCurrentSynchronizationContext());
+            return;
+        }
         using (var fb = _bitmap.Lock())
         {
             Marshal.Copy(_rgba, 0, fb.Address, _rgba.Length);
         }
         PreviewImage.InvalidateVisual();
+        Canvas.SetLeft(Playhead, _playheadSec * PxPerSec);
         TxtTimecode.Text = $"{TimeSpan.FromSeconds(_playheadSec):mm\\:ss\\.ff} / {TimeSpan.FromSeconds(_session.DurationSeconds):mm\\:ss\\.ff}";
     }
 }
