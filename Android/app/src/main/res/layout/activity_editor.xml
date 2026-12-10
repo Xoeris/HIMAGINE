@@ -199,10 +199,14 @@
     </RelativeLayout>
 
     <!-- Timeline: lanes scroll up and down, time scrolls sideways, both with ReflectLayout's overscroll. -->
-    <xime.ui.layout.ReflectLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="250dp"
-        android:background="#FF0F0F10"
+        android:background="#FF0F0F10">
+
+    <xime.ui.layout.ReflectLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         app:xoerisOrientation="vertical">
 
         <xime.ui.layout.FlowLayout
@@ -223,29 +227,36 @@
             </xime.ui.layout.ReflectLayout>
         </xime.ui.layout.FlowLayout>
     </xime.ui.layout.ReflectLayout>
+    </FrameLayout>
 
-    <!-- Tool dock: main tools, or tools for the selected item -->
-    <xime.ui.layout.ReflectLayout
+    <!-- Tool dock: main tools, or tools for the selected item. The colour sits on the outer frame because
+         ReflectLayout moves itself when it overscrolls; only the tools should stretch. -->
+    <FrameLayout
         android:id="@+id/dockScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#FF141416"
-        app:xoerisOrientation="horizontal">
+        android:background="#FF141416">
 
-        <xime.ui.layout.FlowRow
+        <xime.ui.layout.ReflectLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:scrollbars="none">
+            app:xoerisOrientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/toolDock"
-                android:layout_width="wrap_content"
+            <xime.ui.layout.FlowRow
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="6dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="10dp" />
-        </xime.ui.layout.FlowRow>
-    </xime.ui.layout.ReflectLayout>
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/toolDock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="10dp" />
+            </xime.ui.layout.FlowRow>
+        </xime.ui.layout.ReflectLayout>
+    </FrameLayout>
 </LinearLayout>
