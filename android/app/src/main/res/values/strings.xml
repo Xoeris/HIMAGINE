@@ -5,4 +5,11 @@
     <string name="new_project">+ New Project</string>
     <string name="export_label">Export</string>
     <string name="export_draft_label">Export Draft</string>
+    <string name="home_import">Import</string>
+    <string name="home_search">Search</string>
+    <string name="home_kicker">Video create</string>
+    <string name="home_get_started">Get started</string>
+    <string name="home_new_video">New video</string>
+    <string name="home_edit_photo">Edit photo</string>
+    <string name="home_badge">HLIB Imaging</string>
 </resources>

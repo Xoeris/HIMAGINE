@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- XIME-style ambient hero: gold glow bleeding into the dark Xoeris background -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="#FF0F0F0F"/></shape></item>
+    <item><shape><gradient android:type="radial" android:centerX="0.78" android:centerY="0.30" android:gradientRadius="320dp"
+        android:startColor="#99FFB000" android:centerColor="#40FF7A1A" android:endColor="#00000000"/></shape></item>
+    <item><shape><gradient android:type="radial" android:centerX="0.12" android:centerY="0.62" android:gradientRadius="260dp"
+        android:startColor="#80FFD600" android:endColor="#00000000"/></shape></item>
+    <item><shape><gradient android:type="radial" android:centerX="0.55" android:centerY="0.18" android:gradientRadius="200dp"
+        android:startColor="#55FF9A3D" android:endColor="#00000000"/></shape></item>
+    <item><shape><gradient android:angle="270" android:startColor="#00000000" android:centerColor="#330F0F0F" android:endColor="#FF0F0F0F"/></shape></item>
+</layer-list>
