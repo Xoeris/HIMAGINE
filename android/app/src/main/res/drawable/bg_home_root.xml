@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the ReflectLayout: when the content is pulled down, the gap shows the same hero glow, not a dark band. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="#FF0F0F0F"/></shape></item>
+    <item android:gravity="top|fill_horizontal" android:height="480dp" android:drawable="@drawable/bg_home_hero"/>
+</layer-list>

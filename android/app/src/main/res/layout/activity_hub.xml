@@ -5,7 +5,7 @@
     android:id="@+id/main_root_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/md_theme_dark_background">
+    android:background="@drawable/bg_home_root">
 
     <!-- Content scrolls under the glass HeaderMenu and FooterMenu, with ReflectLayout's overscroll, as in HIDE. -->
     <xime.ui.layout.ReflectLayout
