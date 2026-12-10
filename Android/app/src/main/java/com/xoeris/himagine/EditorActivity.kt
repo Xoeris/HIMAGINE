@@ -45,6 +45,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import xime.ui.menu.FooterMenu
+import xime.ui.menu.HeaderMenu
+import android.widget.RelativeLayout
 import xime.studio.AudioSegment
 import xime.studio.MixPlayer
 import xime.studio.Placement
@@ -78,9 +81,11 @@ class EditorActivity : AppCompatActivity() {
     private lateinit var emptyState: View
     private lateinit var timeline: TimelineView
     private lateinit var txtTimecode: TextView
-    private lateinit var txtName: TextView
+    private lateinit var header: HeaderMenu
     private lateinit var btnPlay: ImageButton
-    private lateinit var dock: LinearLayout
+    private lateinit var dock: FooterMenu
+    private val toolActions = mutableListOf<() -> Unit>()
+    private var dockFor: String? = null
 
     private lateinit var store: ProjectStore
     private lateinit var projectId: String
@@ -150,18 +155,23 @@ class EditorActivity : AppCompatActivity() {
         emptyState = findViewById(R.id.emptyState)
         timeline = findViewById(R.id.timelineView)
         txtTimecode = findViewById(R.id.txtTimecode)
-        txtName = findViewById(R.id.txtProjectName)
+        header = findViewById(R.id.headerAction)
+        setUpHeader()
         btnPlay = findViewById(R.id.btnPlay)
         dock = findViewById(R.id.toolDock)
+        dock.setOnItemSelectedListener { item ->
+            toolActions.getOrNull(item.itemId - 1)?.invoke()
+            false
+        }
 
         val root = findViewById<View>(R.id.editorRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.updatePadding(top = bars.top, bottom = bars.bottom)
-            WindowInsetsCompat.CONSUMED
+            // The header covers the status bar and the footer the navigation bar themselves.
+            v.updatePadding(left = bars.left, right = bars.right)
+            insets
         }
 
-        findViewById<View>(R.id.btnClose).setOnClickListener { finish() }
         findViewById<View>(R.id.btnSave).setOnClickListener { saveAsProject() }
         findViewById<View>(R.id.btnExport).setOnClickListener { export() }
         findViewById<View>(R.id.btnResolution).setOnClickListener { toast("1080P · 30fps") }
@@ -223,7 +233,7 @@ class EditorActivity : AppCompatActivity() {
             apply(Timeline())
             if (savedInstanceState == null) pickVideos.launch(arrayOf("video/*"))
         }
-        txtName.text = name
+        header.setTitle(name)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -279,7 +289,7 @@ class EditorActivity : AppCompatActivity() {
             .setPositiveButton("Save") { _, _ ->
                 name = input.text.toString().trim().ifEmpty { name }
                 saved = true
-                txtName.text = name
+                header.setTitle(name)
                 saveNow()
                 toast("Saved to Projects")
             }
@@ -1031,10 +1041,49 @@ class EditorActivity : AppCompatActivity() {
         txtTimecode.text = "${TimelineView.formatMs(ms)} / ${TimelineView.formatMs(state.totalMs)}"
     }
 
+    private fun setUpHeader() {
+        header.setFixedCollapsed(true)
+        header.setTitleBetweenSides(true)
+        header.setTitleColor(Color.WHITE)
+        header.smallTitle.textSize = 15f
+        val d = resources.displayMetrics.density
+        val back = ImageButton(this).apply {
+            id = R.id.btnClose
+            setImageResource(R.drawable.xoeris_arrow_back)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setBackgroundResource(0)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val pad = (10 * d).toInt()
+            setPadding(pad, pad, pad, pad)
+            contentDescription = "Close"
+            setOnClickListener { finish() }
+        }
+        header.addView(back, RelativeLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt()).apply {
+            addRule(RelativeLayout.ALIGN_PARENT_START)
+            marginStart = (8 * d).toInt()
+        })
+        val actions = layoutInflater.inflate(R.layout.header_editor_actions, null)
+        header.addView(actions, RelativeLayout.LayoutParams(-2, -2).apply {
+            addRule(RelativeLayout.ALIGN_PARENT_END)
+            marginEnd = (12 * d).toInt()
+        })
+    }
+
     private fun buildDock() {
-        dock.removeAllViews()
+        // A different set of tools starts on its first page; the same set keeps the page it is on.
+        val showing = if (recorder.isRecording) "recording" else timeline.selectedId.toString()
+        if (showing != dockFor) dock.setMenu(0) else dock.menu.clear()
+        dockFor = showing
+        toolActions.clear()
+        addTools()
+        // These are actions rather than destinations, so none of them stays highlighted.
+        dock.setSelectedItemId(-2)
+        dock.refresh()
+    }
+
+    private fun addTools() {
         if (recorder.isRecording) {
-            tool("Stop", R.drawable.xoeris_stop_circle, tint = Color.parseColor("#FF5252")) { stopVoiceover() }
+            tool("Stop", R.drawable.xoeris_stop_circle) { stopVoiceover() }
             return
         }
         val clip = selectedClip()
@@ -1054,7 +1103,7 @@ class EditorActivity : AppCompatActivity() {
             tool("Adjust", R.drawable.xoeris_tune) { toast("Adjust is coming soon") }
             return
         }
-        tool("Back", R.drawable.xoeris_arrow_back, tint = Color.WHITE) { timeline.selectedId = null }
+        tool("Back", R.drawable.xoeris_arrow_back) { timeline.selectedId = null }
         if (layer?.kind == LayerKind.TEXT) tool("Edit text", R.drawable.ic_text) { editText() }
         if (sound == null) tool("Transform", xime.R.drawable.xoeris_fullscreen) { transformPanel() }
         tool("Split", R.drawable.ic_split) { splitAtPlayhead() }
@@ -1072,22 +1121,9 @@ class EditorActivity : AppCompatActivity() {
         if (clip != null) tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
     }
 
-    private fun tool(label: String, icon: Int, tint: Int = gold, onClick: () -> Unit) {
-        val d = resources.displayMetrics.density
-        val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            background = null
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-        item.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(tint) },
-            LinearLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt()))
-        item.addView(TextView(this).apply { text = label; textSize = 11f; setTextColor(0xE6FFFFFF.toInt()) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = (4 * d).toInt() })
-        dock.addView(item, LinearLayout.LayoutParams((68 * d).toInt(), -2))
+    private fun tool(label: String, icon: Int, onClick: () -> Unit) {
+        toolActions.add(onClick)
+        dock.menu.add(0, toolActions.size, toolActions.size, label).setIcon(icon)
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
