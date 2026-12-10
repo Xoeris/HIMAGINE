@@ -162,22 +162,91 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- Recent projects -->
-            <HorizontalScrollView
+            <!-- Drafts and saved projects -->
+            <LinearLayout
+                android:id="@+id/projectSections"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:clipToPadding="false"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:scrollbars="none">
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:id="@+id/recentList"
+                <TextView
+                    android:id="@+id/draftsTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="18dp"
+                    android:text="Drafts"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <xime.ui.layout.ReflectLayout
+                    android:id="@+id/draftsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:xoerisOrientation="horizontal">
+
+                    <xime.ui.layout.FlowRow
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="10dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/draftList"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </xime.ui.layout.FlowRow>
+                </xime.ui.layout.ReflectLayout>
+
+                <TextView
+                    android:id="@+id/projectsTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="18dp"
+                    android:text="Projects"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <xime.ui.layout.ReflectLayout
+                    android:id="@+id/projectsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:xoerisOrientation="horizontal">
+
+                    <xime.ui.layout.FlowRow
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="10dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/projectList"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </xime.ui.layout.FlowRow>
+                </xime.ui.layout.ReflectLayout>
+
+                <TextView
+                    android:id="@+id/noProjects"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center"
+                    android:text="Your drafts and projects appear here"
+                    android:textColor="#80FFFFFF"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
             <!-- Tools -->
             <GridLayout

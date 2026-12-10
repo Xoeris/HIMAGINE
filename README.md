@@ -26,7 +26,7 @@ redistribute it or reuse it in another product. See [License](#license).
 | Scrub and play | Desktop editor | a slider and a play button drive a 480x270 RGBA8 preview at about 30 ticks per second |
 | Mute the audio track | Desktop editor | sets the track's muted flag, which also hides it from the preview pass |
 | Dump the composition as JSON | Desktop editor, Export | gets the JSON string from the native library and shows its byte count in the status bar, nothing is written to disk |
-| Scrub a single track on a phone | Android editor | drag the timeline, the preview re-renders through `HLIB.Imaging` over JNI |
+| Edit video on a phone | Android editor | layers of text, pictures and video, several audio tracks, voiceover, drafts and saved projects, MP4 export |
 
 ## Contents
 
@@ -120,9 +120,8 @@ a Debug build of the editor; a Release-only build will take the `dotnet run` pat
   `<ApplicationData>/HIMAGINE/projects.json` (on Linux that resolves under `~/.config`). It keeps at most 20 entries and
   swallows I/O errors silently. If the file is missing, empty or unreadable, it returns three built-in sample entries.
 
-The Android app has its own, much smaller path: `HubActivity` shows a hard-coded list of three sample projects and a
-New Project button, and `EditorActivity` creates one `HlibImaging` composition with one video track and one 10 second
-clip, then re-renders a 360x202 frame whenever `TimelineView` reports a scrub.
+The Android app has its own path: `HubActivity` shows the drafts and projects saved on the phone, and `EditorActivity`
+keeps each one as JSON in the app's private storage through XIME.Studio's `ProjectStore`.
 
 ## The imaging core
 
@@ -242,13 +241,12 @@ voice recorder, and builds HLIB's `HLIB.Audio` for the resampling and mixing. XI
 
 ## Known limits
 
-- No media decoding. Clips carry a `sourceUri` string (`media/scene01.mp4` and similar) that is never opened. The
+- No media decoding on desktop. Clips carry a `sourceUri` string (`media/scene01.mp4` and similar) that is never opened. The
   preview is a procedural shape, so what you see is clip timing, opacity, scale and grade, not your footage.
-- No audio. The audio track exists, can be muted and shows a lane, but nothing is decoded or played.
-- No real export. The Export button obtains a JSON description of tracks and clips (names, start and duration only, no
-  keyframes or grades) and shows its size. There is no video encode and no file is written. On Android the Export
-  buttons are not wired.
-- Projects are not saved. `ProjectStore` remembers a list of recent entries with a `.himagine` path, but no `.himagine`
+- No audio on desktop. The audio track exists, can be muted and shows a lane, but nothing is decoded or played.
+- No real export on desktop. The Export button obtains a JSON description of tracks and clips (names, start and duration only, no
+  keyframes or grades) and shows its size. There is no video encode and no file is written.
+- Desktop projects are not saved. `ProjectStore` remembers a list of recent entries with a `.himagine` path, but no `.himagine`
   file is ever created or read. Reopening a project only relaunches the editor with its name, size and frame rate, and
   the editor then builds the same demo timeline.
 - The editor's Edit, Motion, Color and Audio tabs and its timeline clips are visual only. Clips cannot be dragged,
@@ -261,12 +259,12 @@ voice recorder, and builds HLIB's `HLIB.Audio` for the resampling and mixing. XI
   struct has lift, gamma and gain fields. Only exposure, contrast, saturation, temperature and vignette are exposed.
 - Several model fields are stored but not used when drawing: rotation, speed, trim, volume, blend mode, `scaleY`, and
   track `locked`. Adjustment tracks are drawn like any other visual track.
-- On Android the editor imports videos, plays, splits, duplicates, deletes and undoes, adds music and a microphone
-  voiceover with per-clip volume, and exports a 1080p 30 fps H.264/AAC MP4 to `Movies/HIMAGINE`. Text, effects,
-  overlays, captions, filters, adjustments and speed are not built. Projects are not saved. The Hub list is a fixed set
-  of names.
-- The preview is CPU only, per pixel, at a fixed 480x270 on desktop and 360x202 on Android. Larger sizes are not
-  exposed in the UI.
+- On Android the editor imports videos, plays, splits, duplicates, deletes and undoes, stacks text, picture and video
+  layers that can be moved, resized, rotated and faded, mixes any number of music and voiceover tracks, and exports a
+  1080p 30 fps H.264/AAC MP4 to `Movies/HIMAGINE`. A draft is saved automatically, and Save keeps it as a named project.
+  Projects refer to your media files, so a moved or deleted file drops out of the project. Effects, captions, filters,
+  adjustments and speed are not built.
+- The desktop preview is CPU only, per pixel, at a fixed 480x270. Larger sizes are not exposed in the UI.
 - Recent project entries are saved by the Hub only when a project is created from a template or the Blank button, and
   new ones use the path `<name>.himagine` relative to the working directory.
 - There are no tests in this repository.
@@ -374,7 +372,7 @@ flowchart LR
     U5 --> U6["Export the composition as JSON"]
 ```
 
-On Android, `HubActivity` opens `EditorActivity`. It creates a 1920 x 1080, 60 fps composition with one video clip, renders a 360 x 202 preview through `HlibImaging` over JNI, and re-renders whenever the `TimelineView` scrub position changes.
+On Android, `HubActivity` lists the drafts and saved projects and opens `EditorActivity`, which edits a main video track with text, picture and video layers over it and any number of sounds under it. `StageView` previews the layers, `TimelineView` shows the lanes, and XIME.Studio composites and exports.
 
 ## License
 
