@@ -8,8 +8,8 @@ public static class EditorLauncher
     {
         var baseDir = AppContext.BaseDirectory;
         var root = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", ".."));
-        var editorProj = Path.Combine(root, "editor", "app", "HIMAGINE.csproj");
-        var editorBin = Path.Combine(root, "editor", "app", "bin", "Debug", "net8.0", "HIMAGINE");
+        var editorProj = Path.Combine(root, "Editor", "app", "HIMAGINE.csproj");
+        var editorBin = Path.Combine(root, "Editor", "app", "bin", "Debug", "net8.0", "HIMAGINE");
         if (OperatingSystem.IsWindows()) editorBin += ".exe";
 
         var args = $"--name \"{projectName ?? "Untitled Project"}\" --width {width} --height {height} --fps {fps}";
