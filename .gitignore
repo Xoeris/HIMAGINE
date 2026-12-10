@@ -16,3 +16,6 @@ Android/local.properties
 Android/.gradle/
 Android/app/build/
 Android/app/.cxx/
+
+# Remo cache
+.remo/
