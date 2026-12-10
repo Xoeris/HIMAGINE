@@ -229,16 +229,16 @@ is `hlib_imaging_c`, which .NET resolves to the platform's usual file name.
 
 ### Android
 
-There is no Gradle wrapper in `Android/`, so open the folder in Android Studio or run a system Gradle:
+There is no Gradle wrapper in `Android/`, so open the folder in Android Studio or run Gradle 9.6 or newer:
 
 ```bash
-cd android
+cd Android
 gradle :app:assembleDebug
 ```
 
-The app module compiles HLIB's CMake project with `HLIB_BUILD_IMAGING=ON` and the engine, code editor and tests off,
-and includes `hlib.imaging.HlibImaging` from HLIB's JNI sources. Android Gradle Plugin 8.7.2 and Kotlin 2.0.21 are
-declared. This build has not been verified here, and the JNI library has not been loaded on a device.
+The app uses XIME's `XIME.UI` and `XIME.Studio` modules. `XIME.Studio` holds the MediaCodec exporter, preview mixer and
+voice recorder, and builds HLIB's `HLIB.Audio` for the resampling and mixing. XIME and HLIB must be checked out at
+`../../libraries/open-source/` relative to this repository.
 
 ## Known limits
 
@@ -261,9 +261,10 @@ declared. This build has not been verified here, and the JNI library has not bee
   struct has lift, gamma and gain fields. Only exposure, contrast, saturation, temperature and vignette are exposed.
 - Several model fields are stored but not used when drawing: rotation, speed, trim, volume, blend mode, `scaleY`, and
   track `locked`. Adjustment tracks are drawn like any other visual track.
-- The Android app is a layout study. The editor screen has a toolbar, a bottom tool row and an Export Draft button, but
-  only the close button and timeline scrubbing do anything. The timeline draws one hard-coded clip and the add-audio and
-  add-text lanes are drawn but not interactive. The Hub list is a fixed set of three names.
+- On Android the editor imports videos, plays, splits, duplicates, deletes and undoes, adds music and a microphone
+  voiceover with per-clip volume, and exports a 1080p 30 fps H.264/AAC MP4 to `Movies/HIMAGINE`. Text, effects,
+  overlays, captions, filters, adjustments and speed are not built. Projects are not saved. The Hub list is a fixed set
+  of names.
 - The preview is CPU only, per pixel, at a fixed 480x270 on desktop and 360x202 on Android. Larger sizes are not
   exposed in the UI.
 - Recent project entries are saved by the Hub only when a project is created from a template or the Blank button, and
