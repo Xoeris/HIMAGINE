@@ -74,13 +74,13 @@ real grading pipeline. It runs on the CPU, one pixel at a time.
 
 ```
                  +---------------------------+      +---------------------------+
-                 |  hub/app  HIMAGINEHub     |      |  android/  HubActivity    |
+                 |  Hub/app  HIMAGINEHub     |      |  Android/  HubActivity    |
                  |  Avalonia 12 window       |      |  Material 3, Kotlin       |
                  +-------------+-------------+      +-------------+-------------+
                                | starts a process                 | startActivity
                                v                                  v
                  +---------------------------+      +---------------------------+
-                 |  editor/app  HIMAGINE     |      |  EditorActivity           |
+                 |  Editor/app  HIMAGINE     |      |  EditorActivity           |
                  |  Avalonia 12 window       |      |  TimelineView (Canvas)    |
                  +-------------+-------------+      +-------------+-------------+
                                |                                  |
@@ -104,8 +104,8 @@ real grading pipeline. It runs on the CPU, one pixel at a time.
 ```
 
 The Hub and the Editor are two separate executables. The Hub does not host the editor. `EditorLauncher` first looks for
-a built binary at `editor/app/bin/Debug/net8.0/HIMAGINE` (with `.exe` on Windows). If that is missing it falls back to
-`dotnet run --project editor/app/HIMAGINE.csproj`. It passes the project as command line arguments
+a built binary at `Editor/app/bin/Debug/net8.0/HIMAGINE` (with `.exe` on Windows). If that is missing it falls back to
+`dotnet run --project Editor/app/HIMAGINE.csproj`. It passes the project as command line arguments
 (`--name`, `--width`, `--height`, `--fps`), and the editor reads them in `Program.Main`. If neither the binary nor the
 project file exists, nothing happens and no error is shown. Because the launcher looks in a `Debug` folder, it expects
 a Debug build of the editor; a Release-only build will take the `dotnet run` path.
@@ -130,9 +130,9 @@ clip, then re-renders a 360x202 frame whenever `TimelineView` reports a scrub.
 `libraries/open-source/HLIB/imaging`. This repository references it in three places:
 
 - the solution and `shared/HIMAGINE.Shared.csproj` pull in the .NET binding project by relative path,
-- `editor/app/HIMAGINE.csproj` copies `libhlib_c.so` and `libhlib_imaging_c.so` from HLIB's `build/` folder next to the
+- `Editor/app/HIMAGINE.csproj` copies `libhlib_c.so` and `libhlib_imaging_c.so` from HLIB's `build/` folder next to the
   editor binary when they exist,
-- `android/app/build.gradle` points CMake at HLIB's `CMakeLists.txt` and adds HLIB's JNI Java sources to the app.
+- `Android/app/build.gradle` points CMake at HLIB's `CMakeLists.txt` and adds HLIB's JNI Java sources to the app.
 
 The data model is in `Timeline.hpp`: tracks with `muted`, `locked` and `visible` flags; clips with trim, speed, opacity,
 position, scale, rotation, volume, blend mode and a `ColorGrade`; keyframes with optional bezier control points. Many of
@@ -163,15 +163,15 @@ HIMAGINE/
   shared/
     CompositionSession.cs       managed session over the native composition, demo timeline, split, keyframes, grade
     ProjectStore.cs             templates, recent-projects JSON in the user's app data folder
-  hub/app/
+  Hub/app/
     HubWindow.axaml(.cs)        sidebar tabs: Projects, Templates, Media, Settings; search; launch buttons
     EditorLauncher.cs           starts the editor binary or `dotnet run`
     App.axaml, Program.cs       Avalonia application setup and theme
-  editor/app/
+  Editor/app/
     EditorWindow.axaml(.cs)     preview, transport, timeline lanes, motion and color panels
     Program.cs                  parses --name, --width, --height, --fps
     HIMAGINE.csproj             copies HLIB native libraries when present
-  android/
+  Android/
     app/src/main/java/com/xoeris/himagine/
       HubActivity.kt            sample project list, New Project
       EditorActivity.kt         one composition, one clip, scrub to render
@@ -211,8 +211,8 @@ This produces `build/libhlib_c.so` and `build/libhlib_imaging_c.so` on Linux. `H
 ```bash
 cd applications/open-source/HIMAGINE
 dotnet build HIMAGINE.sln
-dotnet run --project hub/app/HIMAGINEHub.csproj
-dotnet run --project editor/app/HIMAGINE.csproj
+dotnet run --project Hub/app/HIMAGINEHub.csproj
+dotnet run --project Editor/app/HIMAGINE.csproj
 ```
 
 Run the Hub to pick a project, or run the editor directly to open the demo timeline. The editor build copies the two
@@ -229,7 +229,7 @@ is `hlib_imaging_c`, which .NET resolves to the platform's usual file name.
 
 ### Android
 
-There is no Gradle wrapper in `android/`, so open the folder in Android Studio or run a system Gradle:
+There is no Gradle wrapper in `Android/`, so open the folder in Android Studio or run a system Gradle:
 
 ```bash
 cd android
@@ -272,7 +272,7 @@ declared. This build has not been verified here, and the JNI library has not bee
 
 ## Flows and diagrams
 
-These follow `hub/app`, `editor/app` and `shared/CompositionSession.cs`.
+These follow `Hub/app`, `Editor/app` and `shared/CompositionSession.cs`.
 
 ### Hub to editor
 
@@ -289,7 +289,7 @@ sequenceDiagram
     alt built editor binary found
         L->>E: start it with --name --width --height --fps
     else editor project found
-        L->>E: dotnet run --project editor/app
+        L->>E: dotnet run --project Editor/app
     else neither
         L-->>H: false
     end
