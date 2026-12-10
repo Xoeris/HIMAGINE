@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The glass panel every pop-up of the app slides up in: XIME's BlurLayout inside its BottomDialog. -->
+<xime.ui.layout.BlurLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:xoerisBlurRadius="18"
+    app:xoerisBlurType="glass"
+    app:xoerisBottomLeftCornerRadius="0dp"
+    app:xoerisBottomRightCornerRadius="0dp"
+    app:xoerisCornerRadius="32dp"
+    app:xoerisShowBorder="false"
+    app:xoerisThemeMode="dark"
+    app:xoerisTopLeftCornerRadius="32dp"
+    app:xoerisTopRightCornerRadius="32dp">
+
+    <LinearLayout
+        android:id="@+id/sheetColumn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#99141416"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="16dp">
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_sheet_handle" />
+
+        <TextView
+            android:id="@+id/sheetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/sheetBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <LinearLayout
+            android:id="@+id/sheetButtons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="end"
+            android:orientation="horizontal" />
+    </LinearLayout>
+</xime.ui.layout.BlurLayout>

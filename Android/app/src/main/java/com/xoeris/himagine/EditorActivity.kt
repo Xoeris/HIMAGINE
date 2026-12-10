@@ -34,17 +34,18 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.activity.addCallback
+import androidx.core.view.doOnPreDraw
+import xime.animation.CardMorpher
+import xime.ui.bar.LinearProgressBar
 import xime.ui.menu.FooterMenu
 import xime.ui.menu.HeaderMenu
 import android.widget.RelativeLayout
@@ -147,8 +148,12 @@ class EditorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CardMorpher.prepareEnter(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_editor)
+        // Grows out of the card that was tapped on Home, and shrinks back into it.
+        findViewById<View>(R.id.editorRoot).let { it.doOnPreDraw { _ -> CardMorpher.startEnter(this, it) } }
+        onBackPressedDispatcher.addCallback(this) { close() }
 
         stage = findViewById(R.id.stage)
         previewFrame = findViewById(R.id.previewFrame)
@@ -282,11 +287,10 @@ class EditorActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             setText(name); setSelectAllOnFocus(true); inputType = InputType.TYPE_CLASS_TEXT
         }
-        AlertDialog.Builder(this)
-            .setTitle("Save project")
-            .setView(dialogColumn(input))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
+        Sheet(this, "Save project")
+            .content(input)
+            .button("Cancel")
+            .button("Save", primary = true) {
                 name = input.text.toString().trim().ifEmpty { name }
                 saved = true
                 header.setTitle(name)
@@ -469,57 +473,45 @@ class EditorActivity : AppCompatActivity() {
         pause()
         var now = before
         val column = dialogColumn()
-        val bars = ArrayList<Pair<SeekBar, () -> Int>>()
+        val bars = ArrayList<() -> Unit>()
         fun slider(title: String, min: Int, max: Int, value: () -> Float, set: (Float) -> Unit,
                    move: Boolean = false, turn: Boolean = false, resize: Boolean = false) {
-            val label = TextView(this)
-            val bar = SeekBar(this)
-            bar.max = max - min
+            val label = TextView(this).apply { text = title; setTextColor(Color.WHITE) }
             fun current() = value().roundToInt().coerceIn(min, max) - min
-            bar.progress = current()
-            label.text = "$title  ${bar.progress + min}"
-            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                    label.text = "$title  ${p + min}"
-                    if (!fromUser) return
-                    set((p + min).toFloat())
-                    if (move || turn || resize) now = stage.snapped(id, now, move, turn, resize)
-                    label.text = "$title  ${value().roundToInt()}"
-                    stage.preview(id, now)
-                }
-                override fun onStartTrackingTouch(s: SeekBar) = Unit
-                override fun onStopTrackingTouch(s: SeekBar) {
-                    stage.clearGuides()
-                    bar.progress = current()
-                }
+            lateinit var bar: LinearProgressBar
+            fun refresh() { bar.setProgress(current()) }
+            bar = progressBar(this, max - min, current(), text = { "${it + min}" }, onChange = { p ->
+                set((p + min).toFloat())
+                if (move || turn || resize) now = stage.snapped(id, now, move, turn, resize)
+                stage.preview(id, now)
+            }, onRelease = {
+                stage.clearGuides()
+                // The bar lets go of its drag after this call, so a snapped value is put on it next.
+                bar.post { refresh() }
             })
-            bars += bar to ::current
+            bars += ::refresh
             column.addView(label)
-            column.addView(bar)
+            column.addView(bar, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = (6 * resources.displayMetrics.density).toInt()
+            })
         }
         slider("Size %", 10, 400, { now.scale * 100 }, { now = now.copy(scale = it / 100) }, resize = true)
         slider("Rotate °", -180, 180, { now.rotation }, { now = now.copy(rotation = it) }, turn = true)
         slider("Opacity %", 0, 100, { now.opacity * 100 }, { now = now.copy(opacity = it / 100) })
         slider("Left / right", -100, 100, { now.x * 100 }, { now = now.copy(x = it / 100) }, move = true)
         slider("Up / down", -100, 100, { now.y * 100 }, { now = now.copy(y = it / 100) }, move = true)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Transform")
-            .setView(scrollable(column))
-            .setNeutralButton("Reset", null)
-            .setNegativeButton("Cancel") { _, _ -> stage.preview(id, null) }
-            .setPositiveButton("OK") { _, _ -> stage.preview(id, null); if (now != before) setTransform(id, now) }
-            .setOnCancelListener { stage.preview(id, null) }
-            .show()
-        dialog.window?.apply {
-            setGravity(Gravity.BOTTOM)
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setLayout(-1, (resources.displayMetrics.heightPixels * 0.46f).toInt())
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            now = Xform()
-            bars.forEach { (bar, current) -> bar.progress = current() }
-            stage.preview(id, now)
-        }
+        Sheet(this, "Transform")
+            .content(column)
+            .button("Reset", closes = false) {
+                now = Xform()
+                bars.forEach { it() }
+                stage.preview(id, now)
+            }
+            .button("Cancel") { stage.preview(id, null) }
+            .button("OK", primary = true) { stage.preview(id, null); if (now != before) setTransform(id, now) }
+            // The preview above stays bright, so the change can be seen while dragging.
+            .show(dim = false, onCancel = { stage.preview(id, null) })
+            .behavior.isDraggable = false
     }
 
     /** Speed of the selected video clip: its length on the timeline changes to match. */
@@ -559,11 +551,10 @@ class EditorActivity : AppCompatActivity() {
                 addView(row)
             }, FrameLayout.LayoutParams(-1, -2))
         }
-        AlertDialog.Builder(this)
-            .setTitle("Speed")
-            .setView(dialogColumn(speeds, smooth))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("OK") { _, _ -> setSpeed(clip, chosen, smooth.isChecked) }
+        Sheet(this, "Speed")
+            .content(dialogColumn(speeds, smooth))
+            .button("Cancel")
+            .button("OK", primary = true) { setSpeed(clip, chosen, smooth.isChecked) }
             .show()
     }
 
@@ -579,20 +570,12 @@ class EditorActivity : AppCompatActivity() {
     private fun changeVolume() {
         val id = timeline.selectedId ?: return
         val current = selectedClip()?.volume ?: selectedAudio()?.volume ?: selectedLayer()?.volume ?: return
-        val label = TextView(this).apply { gravity = Gravity.CENTER; textSize = 16f }
-        val bar = SeekBar(this).apply { max = 100; progress = (current * 100).roundToInt() }
-        label.text = "${bar.progress}%"
-        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { label.text = "$p%" }
-            override fun onStartTrackingTouch(s: SeekBar) = Unit
-            override fun onStopTrackingTouch(s: SeekBar) = Unit
-        })
-        AlertDialog.Builder(this)
-            .setTitle("Volume")
-            .setView(dialogColumn(label, bar))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("OK") { _, _ ->
-                val v = bar.progress / 100f
+        var percent = (current * 100).roundToInt()
+        Sheet(this, "Volume")
+            .content(progressBar(this, 100, percent, onChange = { percent = it }))
+            .button("Cancel")
+            .button("OK", primary = true) {
+                val v = percent / 100f
                 edit(Timeline(
                     state.clips.map { if (it.id == id) it.copy(volume = v, muted = false) else it },
                     state.audio.map { if (it.id == id) it.copy(volume = v, muted = false) else it },
@@ -602,16 +585,8 @@ class EditorActivity : AppCompatActivity() {
             .show()
     }
 
-    /** A vertical scroll with XIME's overscroll, for dialog content. */
-    private fun scrollable(content: View) = ReflectLayout(this).apply {
-        addView(FlowLayout(this@EditorActivity).apply { addView(content, FrameLayout.LayoutParams(-1, -2)) },
-            FrameLayout.LayoutParams(-1, -2))
-    }
-
     private fun dialogColumn(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        setPadding(pad, pad / 2, pad, 0)
         views.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) }
     }
 
@@ -665,11 +640,10 @@ class EditorActivity : AppCompatActivity() {
                 addView(row)
             }, FrameLayout.LayoutParams(-1, -2))
         }
-        AlertDialog.Builder(this)
-            .setTitle("Text")
-            .setView(dialogColumn(input, colors))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("OK") { _, _ ->
+        Sheet(this, "Text")
+            .content(dialogColumn(input, colors))
+            .button("Cancel")
+            .button("OK", primary = true) {
                 val text = input.text.toString().trim()
                 if (text.isNotEmpty()) done(text, color)
             }
@@ -807,14 +781,11 @@ class EditorActivity : AppCompatActivity() {
         val tall = portrait
         val cancel = AtomicBoolean(false)
         exportCancel = cancel
-        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
-        val label = TextView(this).apply { text = "0%" }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Exporting video")
-            .setView(dialogColumn(bar, label))
-            .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ -> cancel.set(true) }
-            .show()
+        val bar = progressBar(this, 1000, 0)
+        val dialog = Sheet(this, "Exporting video")
+            .content(bar)
+            .button("Cancel") { cancel.set(true) }
+            .show(cancelable = false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val app = applicationContext
@@ -829,7 +800,7 @@ class EditorActivity : AppCompatActivity() {
                     val step = (f * 1000).toInt()
                     if (step != shown) {
                         shown = step
-                        main.post { bar.progress = step; label.text = "${step / 10}%" }
+                        main.post { bar.setProgress(step) }
                     }
                 }, cancel)
                 publish(temp, fileName)
@@ -846,8 +817,8 @@ class EditorActivity : AppCompatActivity() {
                     if (e is CancellationException) toast("Export cancelled")
                     else {
                         Log.e("HIMAGINE", "Export failed", e)
-                        AlertDialog.Builder(this).setTitle("Export failed").setMessage(e.message ?: e.toString())
-                            .setPositiveButton("OK", null).show()
+                        Sheet(this, "Export failed").message(e.message ?: e.toString())
+                            .button("OK", primary = true).show()
                     }
                 }
             }
@@ -895,13 +866,13 @@ class EditorActivity : AppCompatActivity() {
 
     private fun exported(result: Pair<Uri?, String>) {
         val (uri, where) = result
-        val dialog = AlertDialog.Builder(this).setTitle("Video saved").setMessage(where).setPositiveButton("Done", null)
-        if (uri != null) dialog.setNeutralButton("Share") { _, _ ->
+        val sheet = Sheet(this, "Video saved").message(where)
+        if (uri != null) sheet.button("Share") {
             val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, "Share video"))
         }
-        dialog.show()
+        sheet.button("Done", primary = true).show()
     }
 
     /** The clip index under a timeline position and the offset into it. */
@@ -1056,7 +1027,7 @@ class EditorActivity : AppCompatActivity() {
             val pad = (10 * d).toInt()
             setPadding(pad, pad, pad, pad)
             contentDescription = "Close"
-            setOnClickListener { finish() }
+            setOnClickListener { close() }
         }
         header.addView(back, RelativeLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt()).apply {
             addRule(RelativeLayout.ALIGN_PARENT_START)
@@ -1135,7 +1106,14 @@ class EditorActivity : AppCompatActivity() {
         saveNow()
     }
 
+    private fun close() {
+        pause()
+        saveNow()
+        if (!CardMorpher.finish(this)) finish()
+    }
+
     override fun onDestroy() {
+        CardMorpher.release(this)
         exportCancel?.set(true)
         mixPlayer.stop()
         main.removeCallbacksAndMessages(null)

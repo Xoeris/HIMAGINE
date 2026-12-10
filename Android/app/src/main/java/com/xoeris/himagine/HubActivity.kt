@@ -16,13 +16,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import xime.animation.CardMorpher
 import xime.ui.menu.FooterMenu
 import xime.studio.ProjectStore
 import xime.ui.menu.HeaderMenu
@@ -68,8 +68,8 @@ class HubActivity : AppCompatActivity() {
         }
         refreshGlassBlur()
 
-        findViewById<View>(R.id.btnNewProject).setOnClickListener { openEditor(null) }
-        findViewById<View>(R.id.btnGetStarted).setOnClickListener { openEditor(null) }
+        findViewById<View>(R.id.btnNewProject).setOnClickListener { openEditor(it, null, 28) }
+        findViewById<View>(R.id.btnGetStarted).setOnClickListener { openEditor(it, null, 12) }
         findViewById<View>(R.id.btnEditPhoto).setOnClickListener { soon("Photo editing") }
 
         buildTools(findViewById(R.id.toolsGrid))
@@ -96,7 +96,7 @@ class HubActivity : AppCompatActivity() {
             val tile = FrameLayout(this).apply {
                 setBackgroundResource(R.drawable.bg_recent_tile)
                 clipToOutline = true
-                setOnClickListener { openEditor(id) }
+                setOnClickListener { openEditor(this, id, 16) }
                 setOnLongClickListener { projectMenu(id, project); true }
             }
             BitmapFactory.decodeFile(store.thumbnail(id).path)?.let { picture ->
@@ -118,19 +118,20 @@ class HubActivity : AppCompatActivity() {
     }
 
     private fun projectMenu(id: String, project: Project) {
-        AlertDialog.Builder(this)
-            .setTitle(project.name)
-            .setItems(arrayOf("Rename", "Delete")) { _, which -> if (which == 0) rename(id, project) else delete(id, project) }
+        Sheet(this, project.name)
+            .button("Delete") { delete(id, project) }
+            .button("Rename", primary = true) { rename(id, project) }
             .show()
     }
 
     private fun rename(id: String, project: Project) {
-        val input = EditText(this).apply { setText(project.name); setSelectAllOnFocus(true); isSingleLine = true }
-        AlertDialog.Builder(this)
-            .setTitle("Rename")
-            .setView(input)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("OK") { _, _ ->
+        val input = EditText(this).apply {
+            setText(project.name); setSelectAllOnFocus(true); isSingleLine = true; setTextColor(Color.WHITE)
+        }
+        Sheet(this, "Rename")
+            .content(input)
+            .button("Cancel")
+            .button("OK", primary = true) {
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) {
                     store.save(id, project.copy(name = name).toJson())
@@ -141,11 +142,10 @@ class HubActivity : AppCompatActivity() {
     }
 
     private fun delete(id: String, project: Project) {
-        AlertDialog.Builder(this)
-            .setTitle("Delete ${project.name}?")
-            .setMessage("The project and its voiceovers are removed. Your videos and music stay on the phone.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> store.delete(id); buildProjects() }
+        Sheet(this, "Delete ${project.name}?")
+            .message("The project and its voiceovers are removed. Your videos and music stay on the phone.")
+            .button("Cancel")
+            .button("Delete", primary = true) { store.delete(id); buildProjects() }
             .show()
     }
 
@@ -206,7 +206,9 @@ class HubActivity : AppCompatActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /** Opens a saved project or draft, or a new one when [projectId] is null. */
-    private fun openEditor(projectId: String?) {
-        startActivity(Intent(this, EditorActivity::class.java).putExtra("project_id", projectId))
+    /** Opens the editor by morphing [from], a card with corners of [radiusDp], into the whole screen. */
+    private fun openEditor(from: View, projectId: String?, radiusDp: Int) {
+        val intent = Intent(this, EditorActivity::class.java).putExtra("project_id", projectId)
+        CardMorpher.open(this, from, intent, CardMorpher.Options().setCornerRadiusPx(dp(radiusDp).toFloat()))
     }
 }
