@@ -25,17 +25,35 @@ data class TimelineClip(
     val durationMs: Long,
     val sourceDurationMs: Long,
     var muted: Boolean = false,
+    val volume: Float = 1f,
+)
+
+/** Music or a voiceover, placed freely on the timeline under the video. */
+data class AudioClip(
+    val id: Long,
+    val uri: android.net.Uri,
+    val name: String,
+    val startMs: Long,
+    val sourceInMs: Long,
+    val durationMs: Long,
+    val sourceDurationMs: Long,
+    val volume: Float = 1f,
+    val muted: Boolean = false,
+    val voice: Boolean = false,
 )
 
 /**
  * Mobile multi-lane timeline: a fixed centre playhead, a time ruler, the main video track drawn as a filmstrip of real
- * decoded frames, a "+" to add clips, and lanes for audio and text. Drag or fling to scrub, pinch to zoom, tap a clip
- * to select it.
+ * decoded frames, a "+" to add clips, and lanes for music, voiceover and text. Drag or fling to scrub, pinch to zoom,
+ * tap a clip to select it, drag a selected audio clip to move it.
  */
 class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
     var clips: List<TimelineClip> = emptyList()
         set(value) { field = value; positionMs = positionMs.coerceIn(0, totalMs); invalidate() }
+    var audioClips: List<AudioClip> = emptyList()
+        set(value) { field = value; invalidate() }
+    var onAudioMoved: ((Long, Long) -> Unit)? = null
     /** Filmstrip frames per source uri, one per [thumbStepMs] of source time. */
     val thumbs = HashMap<android.net.Uri, List<Bitmap>>()
     var thumbStepMs = 1000L
@@ -61,7 +79,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val videoH = 56f * d
     private val laneH = 34f * d
     private val audioTop get() = videoTop + videoH + 14f * d
-    private val textTop get() = audioTop + laneH + 8f * d
+    private val voiceTop get() = audioTop + laneH + 8f * d
+    private val textTop get() = if (audioClips.any { it.voice }) voiceTop + laneH + 8f * d else voiceTop
 
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF; strokeWidth = d }
     private val rulerText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt(); textSize = 10f * d; textAlign = Paint.Align.CENTER }
@@ -76,7 +95,12 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val plusFg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; strokeWidth = 2.5f * d; strokeCap = Paint.Cap.ROUND }
     private val playheadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 2f * d }
     private val mutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600"); textSize = 10f * d }
+    private val musicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F6F5C") }
+    private val voicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#6A3FA0") }
     private val rect = RectF()
+    /** The audio clip being dragged and where it would start. */
+    private var draggingId: Long? = null
+    private var dragStartMs = 0f
     private val clipPath = Path()
 
     private val scroller = OverScroller(context)
@@ -132,7 +156,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.drawLine(rect.centerX() - 8f * d, rect.centerY(), rect.centerX() + 8f * d, rect.centerY(), plusFg)
         canvas.drawLine(rect.centerX(), rect.centerY() - 8f * d, rect.centerX(), rect.centerY() + 8f * d, plusFg)
 
-        drawLane(canvas, audioTop, "♪  Add audio")
+        if (audioClips.none { !it.voice }) drawLane(canvas, audioTop, "♪  Add audio")
+        for (a in audioClips) drawAudio(canvas, a)
         drawLane(canvas, textTop, "T  Add text")
 
         canvas.drawLine(width / 2f, rulerTop, width / 2f, height.toFloat() - 4f * d, playheadPaint)
@@ -174,6 +199,29 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
     }
 
+    private fun laneTop(a: AudioClip) = if (a.voice) voiceTop else audioTop
+
+    private fun startOf(a: AudioClip) = if (a.id == draggingId) dragStartMs.toLong() else a.startMs
+
+    private fun audioAt(x: Float, y: Float): AudioClip? = audioClips.lastOrNull {
+        val top = laneTop(it)
+        y in top..(top + laneH) && x >= xOf(startOf(it)) && x <= xOf(startOf(it) + it.durationMs)
+    }
+
+    private fun drawAudio(canvas: Canvas, a: AudioClip) {
+        val top = laneTop(a)
+        val l = xOf(startOf(a)); val r = xOf(startOf(a) + a.durationMs)
+        if (r < 0 || l > width) return
+        rect.set(l, top, r, top + laneH)
+        canvas.drawRoundRect(rect, 6f * d, 6f * d, if (a.voice) voicePaint else musicPaint)
+        canvas.save()
+        canvas.clipRect(rect)
+        val level = if (a.muted) "muted" else if (a.volume < 0.995f) "${(a.volume * 100).toInt()}%" else ""
+        canvas.drawText("${a.name}  $level", max(l, 0f) + 8f * d, top + laneH / 2 + 4f * d, labelPaint)
+        canvas.restore()
+        if (a.id == selectedId) canvas.drawRoundRect(rect, 6f * d, 6f * d, selPaint)
+    }
+
     private fun drawLane(canvas: Canvas, top: Float, label: String) {
         val l = max(xOf(0), 12f * d)
         rect.set(l, top, width - 12f * d, top + laneH)
@@ -186,16 +234,27 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             scroller.forceFinished(true)
+            val hit = audioAt(e.x, e.y)
+            if (hit != null && hit.id == selectedId) {
+                draggingId = hit.id
+                dragStartMs = hit.startMs.toFloat()
+            }
             return true
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            if (draggingId != null) {
+                dragStartMs = (dragStartMs - dx / pxPerSec * 1000f).coerceIn(0f, max(0f, totalMs - 100f))
+                invalidate()
+                return true
+            }
             userScrubbing = true
             scrubTo(positionMs + (dx / pxPerSec * 1000f).toLong())
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (draggingId != null) return true
             val pxPos = (positionMs / 1000f * pxPerSec).toInt()
             scroller.fling(pxPos, 0, -vx.toInt(), 0, 0, (totalMs / 1000f * pxPerSec).toInt(), 0, 0)
             postInvalidateOnAnimation()
@@ -205,6 +264,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val endX = xOf(totalMs) + 14f * d
             if (e.y in videoTop..(videoTop + videoH) && e.x in endX..(endX + 36f * d)) { onAddClip?.invoke(); return true }
+            audioAt(e.x, e.y)?.let { selectedId = if (selectedId == it.id) null else it.id; return true }
             if (e.y in audioTop..(audioTop + laneH)) { onAddLane?.invoke("audio"); return true }
             if (e.y in textTop..(textTop + laneH)) { onAddLane?.invoke("text"); return true }
             if (e.y in videoTop..(videoTop + videoH)) {
@@ -246,7 +306,15 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         if (!scale.isInProgress) gestures.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> isPressed = true
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { isPressed = false; if (scroller.isFinished) userScrubbing = false }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isPressed = false
+                if (scroller.isFinished) userScrubbing = false
+                draggingId?.let { id ->
+                    draggingId = null
+                    onAudioMoved?.invoke(id, dragStartMs.toLong())
+                    invalidate()
+                }
+            }
         }
         return true
     }
