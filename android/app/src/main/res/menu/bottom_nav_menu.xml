@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_edit" android:icon="@drawable/xoeris_edit" android:title="Edit" />
+    <item android:id="@+id/nav_templates" android:icon="@drawable/xoeris_dashboard" android:title="Templates" />
+    <item android:id="@+id/nav_effects" android:icon="@drawable/xoeris_ai_sparkle" android:title="Effects" />
+    <item android:id="@+id/nav_projects" android:icon="@drawable/xoeris_library" android:title="Projects" />
+    <item android:id="@+id/nav_me" android:icon="@drawable/xoeris_person" android:title="Me" />
+</menu>

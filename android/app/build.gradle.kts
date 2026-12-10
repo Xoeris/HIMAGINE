@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.xoeris.himagine"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.xoeris.himagine"
@@ -47,6 +47,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":XIME.UI"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

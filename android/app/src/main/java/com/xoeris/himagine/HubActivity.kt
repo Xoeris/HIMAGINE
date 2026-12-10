@@ -19,13 +19,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import xime.ui.menu.FooterMenu
+import xime.ui.menu.HeaderMenu
 
 /** Home screen in the XIME (Xoeris) style: dark surfaces, gold accents, glass cards. */
 class HubActivity : AppCompatActivity() {
 
     private data class Recent(val title: String, val tag: String, val colors: IntArray)
     private data class Tool(val label: String, val icon: Int)
-    private data class Tab(val label: String, val icon: Int)
 
     private val gold = Color.parseColor("#FFD600")
 
@@ -34,25 +35,35 @@ class HubActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_hub)
 
-        val topBar = findViewById<View>(R.id.topBar)
-        val nav = findViewById<LinearLayout>(R.id.bottomNav)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
+        header = findViewById(R.id.headerAction)
+        footer = findViewById(R.id.bottom_navigation)
+        val root = findViewById<View>(R.id.main_root_container)
+        val bottom = findViewById<View>(R.id.staticBottomContainer)
+        val kicker = findViewById<View>(R.id.heroKicker)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            (topBar.layoutParams as LinearLayout.LayoutParams).topMargin = bars.top + dp(12)
-            topBar.requestLayout()
-            nav.updatePadding(bottom = bars.bottom + dp(10))
-            insets
+            bottom.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            // The hero runs under the glass header; only its text clears it.
+            (kicker.layoutParams as LinearLayout.LayoutParams).topMargin = bars.top + dp(190)
+            kicker.requestLayout()
+            WindowInsetsCompat.CONSUMED
         }
+
+        header.setTitle("HIMAGINE")
+        footer.setSelectedItemId(R.id.nav_edit)
+        footer.setOnItemSelectedListener { item ->
+            if (item.itemId == R.id.nav_projects) openEditor("Projects")
+            else if (item.itemId != R.id.nav_edit) soon(item.title.toString())
+            true
+        }
+        refreshGlassBlur()
 
         findViewById<View>(R.id.btnNewProject).setOnClickListener { openEditor("New Mobile Cut") }
         findViewById<View>(R.id.btnGetStarted).setOnClickListener { openEditor("New Mobile Cut") }
         findViewById<View>(R.id.btnEditPhoto).setOnClickListener { openEditor("Photo Edit") }
-        findViewById<View>(R.id.btnImport).setOnClickListener { soon("Import") }
-        findViewById<View>(R.id.btnSearch).setOnClickListener { soon("Search") }
 
         buildRecents(findViewById(R.id.recentList))
         buildTools(findViewById(R.id.toolsGrid))
-        buildNav(nav)
     }
 
     private fun buildRecents(list: LinearLayout) {
@@ -116,32 +127,18 @@ class HubActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildNav(nav: LinearLayout) {
-        val tabs = listOf(
-            Tab("Edit", R.drawable.xoeris_edit),
-            Tab("Templates", R.drawable.xoeris_dashboard),
-            Tab("Effects", R.drawable.xoeris_ai_sparkle),
-            Tab("Projects", R.drawable.xoeris_library),
-            Tab("Inbox", R.drawable.xoeris_bell_outline),
-            Tab("Me", R.drawable.xoeris_person),
-        )
-        tabs.forEachIndexed { i, tab ->
-            val selected = i == 0
-            val color = if (selected) gold else 0x80FFFFFF.toInt()
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = rippleBg()
-                setOnClickListener { if (!selected) soon(tab.label) }
-            }
-            item.addView(ImageView(this).apply { setImageResource(tab.icon); imageTintList = ColorStateList.valueOf(color) },
-                LinearLayout.LayoutParams(dp(24), dp(24)))
-            item.addView(TextView(this).apply {
-                text = tab.label; textSize = 11f; setTextColor(color)
-                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
-        }
+    private lateinit var header: HeaderMenu
+    private lateinit var footer: FooterMenu
+
+    override fun onResume() {
+        super.onResume()
+        refreshGlassBlur()
+    }
+
+    private fun refreshGlassBlur() {
+        val target = findViewById<View>(R.id.main_layout) ?: return
+        header.setBlurRootView(target); header.refreshImmediately()
+        footer.setBlurRootView(target); footer.refreshImmediately()
     }
 
     private fun rippleBg() = TypedValue().let {
