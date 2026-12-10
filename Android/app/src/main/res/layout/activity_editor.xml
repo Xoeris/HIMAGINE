@@ -14,7 +14,8 @@
         android:layout_height="wrap_content"
         app:xoerisBlurRadius="50"
         app:xoerisBlurType="glass"
-        app:xoerisHeaderStyle="style1"
+        app:xoerisCornerRadius="30dp"
+        app:xoerisHeaderStyle="style2"
         app:xoerisShowBorder="false" />
 
     <!-- Preview -->
@@ -175,7 +176,7 @@
     </xime.ui.layout.ReflectLayout>
     </FrameLayout>
 
-    <!-- Tools. FooterMenu pages them four at a time, so there is nothing to scroll. -->
+    <!-- Tools, in one row that swipes left and right. -->
     <xime.ui.menu.FooterMenu
         android:id="@+id/toolDock"
         android:layout_width="match_parent"
@@ -183,5 +184,6 @@
         app:xoerisBlurRadius="50"
         app:xoerisBlurType="glass"
         app:xoerisCornerRadius="0dp"
-        app:xoerisMenuType="stickyBottom" />
+        app:xoerisMenuType="stickyBottom"
+        app:xoerisOverflow="swipe" />
 </LinearLayout>
