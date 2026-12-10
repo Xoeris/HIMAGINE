@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
+import android.media.PlaybackParams
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
@@ -27,6 +28,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -164,6 +166,20 @@ class EditorActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnExport).setOnClickListener { export() }
         findViewById<View>(R.id.btnResolution).setOnClickListener { toast("1080P · 30fps") }
         findViewById<View>(R.id.btnFullscreen).setOnClickListener { toast("Fullscreen preview is coming soon") }
+        val magnet = findViewById<ImageButton>(R.id.btnSnap)
+        val prefs = getSharedPreferences("editor", MODE_PRIVATE)
+        fun showMagnet() {
+            magnet.imageTintList = ColorStateList.valueOf(if (stage.snapping) gold else 0x80FFFFFF.toInt())
+            magnet.contentDescription = if (stage.snapping) "Snapping on" else "Snapping off"
+        }
+        stage.snapping = prefs.getBoolean("snapping", true)
+        showMagnet()
+        magnet.setOnClickListener {
+            stage.snapping = !stage.snapping
+            prefs.edit().putBoolean("snapping", stage.snapping).apply()
+            showMagnet()
+            toast(if (stage.snapping) "Snapping on" else "Snapping off")
+        }
         findViewById<View>(R.id.btnUndo).setOnClickListener { undoRedo(undo, redo) }
         findViewById<View>(R.id.btnRedo).setOnClickListener { undoRedo(redo, undo) }
         emptyState.setOnClickListener { pickVideos.launch(arrayOf("video/*")) }
@@ -179,7 +195,7 @@ class EditorActivity : AppCompatActivity() {
             }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { surface?.release(); surface = null; return true }
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) = stage.onMainFrame()
         }
         stage.onSelect = { id -> timeline.selectedId = id }
         stage.onTransform = { id, t -> setTransform(id, t) }
@@ -388,7 +404,7 @@ class EditorActivity : AppCompatActivity() {
         val (i, offset) = clipAt(at) ?: return
         val c = state.clips[i]
         if (!inside(offset, c.durationMs)) return
-        val right = c.copy(id = nextId++, sourceInMs = c.sourceInMs + offset, durationMs = c.durationMs - offset)
+        val right = c.copy(id = nextId++, sourceInMs = c.sourceAt(offset), durationMs = c.durationMs - offset)
         edit(state.copy(clips = state.clips.toMutableList().apply { set(i, c.copy(durationMs = offset)); add(i + 1, right) }))
         timeline.selectedId = right.id
     }
@@ -444,7 +460,8 @@ class EditorActivity : AppCompatActivity() {
         var now = before
         val column = dialogColumn()
         val bars = ArrayList<Pair<SeekBar, () -> Int>>()
-        fun slider(title: String, min: Int, max: Int, value: () -> Float, set: (Float) -> Unit) {
+        fun slider(title: String, min: Int, max: Int, value: () -> Float, set: (Float) -> Unit,
+                   move: Boolean = false, turn: Boolean = false, resize: Boolean = false) {
             val label = TextView(this)
             val bar = SeekBar(this)
             bar.max = max - min
@@ -454,20 +471,27 @@ class EditorActivity : AppCompatActivity() {
             bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
                     label.text = "$title  ${p + min}"
-                    if (fromUser) { set((p + min).toFloat()); stage.preview(id, now) }
+                    if (!fromUser) return
+                    set((p + min).toFloat())
+                    if (move || turn || resize) now = stage.snapped(id, now, move, turn, resize)
+                    label.text = "$title  ${value().roundToInt()}"
+                    stage.preview(id, now)
                 }
                 override fun onStartTrackingTouch(s: SeekBar) = Unit
-                override fun onStopTrackingTouch(s: SeekBar) = Unit
+                override fun onStopTrackingTouch(s: SeekBar) {
+                    stage.clearGuides()
+                    bar.progress = current()
+                }
             })
             bars += bar to ::current
             column.addView(label)
             column.addView(bar)
         }
-        slider("Size %", 10, 400, { now.scale * 100 }) { now = now.copy(scale = it / 100) }
-        slider("Rotate °", -180, 180, { now.rotation }) { now = now.copy(rotation = it) }
-        slider("Opacity %", 0, 100, { now.opacity * 100 }) { now = now.copy(opacity = it / 100) }
-        slider("Left / right", -100, 100, { now.x * 100 }) { now = now.copy(x = it / 100) }
-        slider("Up / down", -100, 100, { now.y * 100 }) { now = now.copy(y = it / 100) }
+        slider("Size %", 10, 400, { now.scale * 100 }, { now = now.copy(scale = it / 100) }, resize = true)
+        slider("Rotate °", -180, 180, { now.rotation }, { now = now.copy(rotation = it) }, turn = true)
+        slider("Opacity %", 0, 100, { now.opacity * 100 }, { now = now.copy(opacity = it / 100) })
+        slider("Left / right", -100, 100, { now.x * 100 }, { now = now.copy(x = it / 100) }, move = true)
+        slider("Up / down", -100, 100, { now.y * 100 }, { now = now.copy(y = it / 100) }, move = true)
         val dialog = AlertDialog.Builder(this)
             .setTitle("Transform")
             .setView(scrollable(column))
@@ -486,6 +510,59 @@ class EditorActivity : AppCompatActivity() {
             bars.forEach { (bar, current) -> bar.progress = current() }
             stage.preview(id, now)
         }
+    }
+
+    /** Speed of the selected video clip: its length on the timeline changes to match. */
+    private fun speedDialog() {
+        val clip = selectedClip() ?: return
+        pause()
+        var chosen = clip.speed
+        val d = resources.displayMetrics.density
+        val row = LinearLayout(this)
+        fun mark() {
+            for (i in 0 until row.childCount) {
+                val v = row.getChildAt(i) as TextView
+                val on = v.tag == chosen
+                v.setTextColor(if (on) Color.BLACK else Color.WHITE)
+                v.background = GradientDrawable().apply {
+                    cornerRadius = 18 * d
+                    setColor(if (on) gold else 0x33FFFFFF)
+                }
+            }
+        }
+        val smooth = CheckBox(this).apply { text = "Smooth slow motion"; isChecked = clip.smooth }
+        for (speed in SPEEDS) {
+            row.addView(TextView(this).apply {
+                text = TimelineView.speedLabel(speed)
+                tag = speed
+                gravity = Gravity.CENTER
+                setOnClickListener { chosen = speed; smooth.isEnabled = speed < 1f; mark() }
+            }, LinearLayout.LayoutParams((60 * d).toInt(), (36 * d).toInt()).apply { marginEnd = (8 * d).toInt() })
+        }
+        mark()
+        smooth.isEnabled = chosen < 1f
+        row.setPadding(0, (8 * d).toInt(), 0, (12 * d).toInt())
+        val speeds = ReflectLayout(this).apply {
+            setOrientation(ReflectLayout.ORIENTATION_HORIZONTAL)
+            addView(FlowRow(this@EditorActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            }, FrameLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Speed")
+            .setView(dialogColumn(speeds, smooth))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("OK") { _, _ -> setSpeed(clip, chosen, smooth.isChecked) }
+            .show()
+    }
+
+    private fun setSpeed(clip: TimelineClip, speed: Float, smooth: Boolean) {
+        if (speed == clip.speed && smooth == clip.smooth) return
+        // The same stretch of the source, played faster or slower.
+        val length = (clip.durationMs * clip.speed.toDouble() / speed).toLong().coerceAtLeast(100)
+        val changed = clip.copy(speed = speed, smooth = smooth, durationMs = length)
+        edit(state.copy(clips = state.clips.map { if (it.id == clip.id) changed else it }))
     }
 
     /** Asks for the selected item's volume; setting one also unmutes it. */
@@ -705,7 +782,8 @@ class EditorActivity : AppCompatActivity() {
         stage.releasePlayers()
 
         val video = state.clips.map {
-            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio())
+            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(),
+                it.speed, it.smooth)
         }
         val layers = state.layers.mapNotNull { l ->
             val t = l.transform.toStudio()
@@ -875,7 +953,7 @@ class EditorActivity : AppCompatActivity() {
             playerReady = true
             if (playing) return@preparePlayer
             stage.setMainVideoSize(p.videoWidth, p.videoHeight)
-            p.seekTo(c.sourceInMs + offset, MediaPlayer.SEEK_CLOSEST)
+            p.seekTo(c.sourceAt(offset), MediaPlayer.SEEK_CLOSEST)
         }
     }
 
@@ -900,9 +978,13 @@ class EditorActivity : AppCompatActivity() {
             if (!playing) return@preparePlayer
             val volume = if (c.muted || recorder.isRecording) 0f else c.volume
             p.setVolume(volume, volume)
-            p.seekTo(c.sourceInMs + offset, MediaPlayer.SEEK_CLOSEST)
+            p.seekTo(c.sourceAt(offset), MediaPlayer.SEEK_CLOSEST)
+            // The pitch stays when the speed changes, as it does in the export.
+            runCatching { p.playbackParams = PlaybackParams().setSpeed(c.speed).setPitch(1f) }
+                .onFailure { Log.w("HIMAGINE", "This player cannot play at ${c.speed}x", it) }
             p.start()
             stage.setMainVideoSize(p.videoWidth, p.videoHeight)
+            stage.setSlowMotion(c.speed < 1f && c.smooth)
             if (mixPending) {
                 mixPending = false
                 mixPlayer.play(addedAudio(), startOf(index) + offset, state.totalMs)
@@ -917,7 +999,7 @@ class EditorActivity : AppCompatActivity() {
             val p = player ?: return
             if (!playing || playingClipIndex !in state.clips.indices) return
             val c = state.clips[playingClipIndex]
-            val inClip = (p.currentPosition - c.sourceInMs).coerceAtLeast(0)
+            val inClip = ((p.currentPosition - c.sourceInMs).coerceAtLeast(0) / c.speed.toDouble()).toLong()
             if (inClip >= c.durationMs || !p.isPlaying && inClip > 0) {
                 p.pause()
                 playClip(playingClipIndex + 1, 0)
@@ -938,6 +1020,7 @@ class EditorActivity : AppCompatActivity() {
         mixPlayer.stop()
         main.removeCallbacks(tick)
         if (playerReady) player?.takeIf { it.isPlaying }?.pause()
+        stage.setSlowMotion(false)
         if (wasPlaying) stage.setTime(timeline.positionMs, false)
         btnPlay.setImageResource(R.drawable.xoeris_play_arrow)
     }
@@ -986,7 +1069,7 @@ class EditorActivity : AppCompatActivity() {
             tool(if (muted) "Unmute" else "Mute", if (muted) R.drawable.xoeris_volume_up else R.drawable.xoeris_volume_off) { toggleMuteSelected() }
             tool("Volume", R.drawable.xoeris_volume_down) { changeVolume() }
         }
-        if (clip != null) tool("Speed", R.drawable.xoeris_speed_1_00) { toast("Speed is coming soon") }
+        if (clip != null) tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
     }
 
     private fun tool(label: String, icon: Int, tint: Int = gold, onClick: () -> Unit) {
@@ -1025,5 +1108,9 @@ class EditorActivity : AppCompatActivity() {
         stage.releasePlayers()
         worker.shutdownNow()
         super.onDestroy()
+    }
+
+    private companion object {
+        val SPEEDS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f)
     }
 }

@@ -184,7 +184,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
             drawFilmstrip(canvas, c, l, r)
             canvas.restore()
             canvas.drawLine(r, videoTop, r, videoTop + videoH, sepPaint)
-            canvas.drawText(formatMs(c.durationMs), l + 6f * d, videoTop + 14f * d, labelPaint)
+            val speed = if (c.speed == 1f) "" else "  ${speedLabel(c.speed)}"
+            canvas.drawText(formatMs(c.durationMs) + speed, l + 6f * d, videoTop + 14f * d, labelPaint)
             if (c.muted) canvas.drawText("muted", l + 6f * d, videoTop + videoH - 6f * d, mutePaint)
             if (c.id == selectedId) {
                 rect.set(l, videoTop, r, videoTop + videoH)   // drawFilmstrip reuses rect per frame
@@ -230,7 +231,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         var x = max(l, -tileW)
         x = l + ((x - l) / tileW).toInt() * tileW
         while (x < min(r, width.toFloat())) {
-            val srcMs = c.sourceInMs + ((x - l) / pxPerSec * 1000f).toLong()
+            val srcMs = c.sourceAt(((x - l) / pxPerSec * 1000f).toLong())
             val idx = (srcMs / thumbStepMs).toInt().coerceIn(0, frames.size - 1)
             rect.set(x, videoTop, x + tileW, videoTop + videoH)
             val bmp = frames[idx]
@@ -413,6 +414,10 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     }
 
     companion object {
+        /** "0.5×", "2×". */
+        fun speedLabel(speed: Float): String =
+            (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()) + "×"
+
         fun formatMs(ms: Long): String {
             val s = ms / 1000
             return String.format("%02d:%02d", s / 60, s % 60)

@@ -12,6 +12,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -20,6 +21,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import xime.studio.Placement
+import xime.studio.SlowMotionView
 import xime.studio.TextBitmap
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -37,6 +39,8 @@ import kotlin.math.sin
 class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
     val mainSurface = TextureView(context)
+    /** In-between frames over the main video while it plays slowed down. */
+    private val slowMotion = SlowMotionView(context, mainSurface)
     private var mainSize = 0 to 0
 
     /** One layer on screen. */
@@ -65,13 +69,23 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     var onSelect: ((Long?) -> Unit)? = null
     /** A gesture finished: the item (a layer or main clip) and its new placement. */
     var onTransform: ((Long, Xform) -> Unit)? = null
+    /** The magnet: gestures catch on the centre, the edges, every 45 degrees and the fitted size. */
+    var snapping = true
+    private var guides: Snap.Result? = null
 
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#FFD600"); style = Paint.Style.STROKE
         strokeWidth = 2f * resources.displayMetrics.density
     }
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#40E0FF"); strokeWidth = 1.5f * resources.displayMetrics.density
+    }
     private val outline = object : View(context) {
         override fun onDraw(canvas: Canvas) {
+            guides?.let { g ->
+                g.guideX?.let { val x = (it * width).coerceIn(1f, width - 1f); canvas.drawLine(x, 0f, x, height.toFloat(), guidePaint) }
+                g.guideY?.let { val y = (it * height).coerceIn(1f, height - 1f); canvas.drawLine(0f, y, width.toFloat(), y, guidePaint) }
+            }
             val id = selectedId ?: return
             val box = boxOf(id) ?: return
             canvas.save()
@@ -87,6 +101,7 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         clipChildren = true
         clipToPadding = true
         addView(mainSurface, LayoutParams(1, 1))
+        addView(slowMotion, LayoutParams(1, 1))
         addView(outline, LayoutParams(-1, -1))
     }
 
@@ -95,6 +110,11 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         mainSize = w to h
         place()
     }
+
+    fun setSlowMotion(on: Boolean) = slowMotion.setActive(on)
+
+    /** The main video showed a new frame. */
+    fun onMainFrame() = slowMotion.onFrame(mainSize.first, mainSize.second)
 
     fun setContent(value: Timeline) {
         timeline = value
@@ -217,7 +237,10 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         }
     }
 
-    fun releasePlayers() = shown.values.forEach { it.release() }
+    fun releasePlayers() {
+        slowMotion.release()
+        shown.values.forEach { it.release() }
+    }
 
     /** Re-opens video layers after [releasePlayers]. */
     fun restorePlayers() = shown.values.filter { it.layer.kind == LayerKind.VIDEO && it.player == null }.forEach { s ->
@@ -281,11 +304,14 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     fun place() {
         val clip = mainClip()
         mainSurface.alpha = 0f
+        slowMotion.alpha = 0f
         if (clip != null) {
             val t = transformOf(clip.id)!!
             box(Placement.Sizing.FIT, mainSize.first, mainSize.second, t)?.let {
                 apply(mainSurface, it)
+                apply(slowMotion, it)
                 mainSurface.alpha = t.opacity
+                slowMotion.alpha = t.opacity
             }
         }
         for ((id, s) in shown) {
@@ -293,6 +319,26 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             boxOf(id)?.let { apply(view, it) }
             view.alpha = if (visible(s.layer)) transformOf(id)!!.opacity else 0f
         }
+        outline.invalidate()
+    }
+
+    /** [t] pulled by the magnet, if it is on, with guide lines drawn where it caught. */
+    fun snapped(id: Long, t: Xform, move: Boolean, turn: Boolean, resize: Boolean): Xform {
+        if (!snapping) return t
+        val s = shown[id]
+        val sizing = if (s?.layer?.kind == LayerKind.TEXT) Placement.Sizing.PIXELS else Placement.Sizing.FIT
+        val size = box(sizing, s?.contentW ?: mainSize.first, s?.contentH ?: mainSize.second, t) ?: return t
+        val result = Snap.apply(t, size.w, size.h, width.toFloat(), height.toFloat(),
+            8f * resources.displayMetrics.density, move, turn, resize)
+        // A small tick each time something new catches.
+        if (result.any && result.key != guides?.key) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        guides = result
+        outline.invalidate()
+        return result.transform
+    }
+
+    fun clearGuides() {
+        guides = null
         outline.invalidate()
     }
 
@@ -382,13 +428,14 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                     degrees = ((degrees + 540f) % 360f) - 180f
                     t = t.copy(scale = (start.scale * now / spread).coerceIn(0.1f, 6f), rotation = degrees)
                 }
-                preview(id, t)
+                preview(id, snapped(id, t, move = true, turn = two, resize = two))
             }
             MotionEvent.ACTION_UP -> {
                 val id = gestureId
                 gestureId = null
                 val result = live
                 live = null
+                clearGuides()
                 if (moved && id != null && result != null) {
                     onSelect?.invoke(id)
                     onTransform?.invoke(id, result.second)
@@ -397,7 +444,7 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                     place()
                 }
             }
-            MotionEvent.ACTION_CANCEL -> { gestureId = null; live = null; place() }
+            MotionEvent.ACTION_CANCEL -> { gestureId = null; live = null; clearGuides(); place() }
         }
         return true
     }
