@@ -12,3 +12,7 @@ android/local.properties
 *.apk
 *.aab
 *.keystore
+android/local.properties
+android/.gradle/
+android/app/build/
+android/app/.cxx/
