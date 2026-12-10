@@ -260,10 +260,11 @@ voice recorder, and builds HLIB's `HLIB.Audio` for the resampling and mixing. XI
 - Several model fields are stored but not used when drawing: rotation, speed, trim, volume, blend mode, `scaleY`, and
   track `locked`. Adjustment tracks are drawn like any other visual track.
 - On Android the editor imports videos, plays, splits, duplicates, deletes and undoes, stacks text, picture and video
-  layers that can be moved, resized, rotated and faded, mixes any number of music and voiceover tracks, and exports a
+  layers that can be moved, resized, rotated and faded (with a snapping magnet), changes a clip's speed from 0.25x to 4x
+  with interpolated slow motion, mixes any number of music and voiceover tracks, and exports a
   1080p 30 fps H.264/AAC MP4 to `Movies/HIMAGINE`. A draft is saved automatically, and Save keeps it as a named project.
-  Projects refer to your media files, so a moved or deleted file drops out of the project. Effects, captions, filters,
-  adjustments and speed are not built.
+  Projects refer to your media files, so a moved or deleted file drops out of the project. Speed applies to main-track clips only.
+  Effects, captions, filters and adjustments are not built.
 - The desktop preview is CPU only, per pixel, at a fixed 480x270. Larger sizes are not exposed in the UI.
 - Recent project entries are saved by the Hub only when a project is created from a template or the Blank button, and
   new ones use the path `<name>.himagine` relative to the working directory.

@@ -163,6 +163,16 @@
             android:orientation="horizontal">
 
             <ImageButton
+                android:id="@+id/btnSnap"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Snapping"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_magnet" />
+
+            <ImageButton
                 android:id="@+id/btnUndo"
                 android:layout_width="40dp"
                 android:layout_height="40dp"

@@ -27,7 +27,14 @@ data class TimelineClip(
     val muted: Boolean = false,
     val volume: Float = 1f,
     val transform: Xform = Xform(),
-)
+    /** 0.5 is half speed. [durationMs] is the length on the timeline, after the change. */
+    val speed: Float = 1f,
+    /** Below normal speed, make in-between frames instead of repeating them. */
+    val smooth: Boolean = true,
+) {
+    /** The source position shown [offsetMs] into the clip. */
+    fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
+}
 
 /** Music or a voiceover, placed freely on the timeline. Any number may overlap. */
 data class AudioClip(
@@ -90,6 +97,7 @@ data class Project(
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("in", it.sourceInMs)
                 .put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs).put("muted", it.muted)
                 .put("volume", it.volume.toDouble()).put("transform", it.transform.toJson())
+                .put("speed", it.speed.toDouble()).put("smooth", it.smooth)
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
@@ -110,7 +118,8 @@ data class Project(
             val clips = o.getJSONArray("clips").objects().map {
                 TimelineClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("in"),
                     it.getLong("duration"), it.getLong("sourceDuration"), it.getBoolean("muted"),
-                    it.getDouble("volume").toFloat(), xform(it.getJSONObject("transform")))
+                    it.getDouble("volume").toFloat(), xform(it.getJSONObject("transform")),
+                    it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true))
             }
             val audio = o.getJSONArray("audio").objects().map {
                 AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),
