@@ -238,10 +238,11 @@
                   <TextBlock Text="29.97 fps · 4 tracks" Foreground="#7A7A82" FontSize="10"/>
                 </StackPanel>
                 <Border DockPanel.Dock="Left" Width="170" Height="24" CornerRadius="12" Background="#171717" BorderBrush="#333333" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" TextElement.Foreground="#7A7A82" VerticalAlignment="Center">
-                    <local:SvgIcon Source="avares://HIMAGINE/Assets/Icons/search.svg" Width="12" Height="12"/>
-                    <TextBlock Text="Search" Foreground="#7A7A82" FontSize="11"/>
-                  </StackPanel>
+                  <DockPanel Margin="10,0,6,0" VerticalAlignment="Center">
+                    <local:SvgIcon DockPanel.Dock="Left" Source="avares://HIMAGINE/Assets/Icons/search.svg" Width="12" Height="12" Foreground="#7A7A82"/>
+                    <TextBox Name="TimelineSearch" Watermark="Search layers" FontSize="11" MinHeight="0" Padding="6,0" Margin="4,0,0,0"
+                             Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Foreground="#E8E8EE"/>
+                  </DockPanel>
                 </Border>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <Button Name="BtnSplit" Classes="mini"><StackPanel Orientation="Horizontal" Spacing="5"><local:SvgIcon Source="avares://HIMAGINE/Assets/Icons/scissors.svg" Width="13" Height="13"/><TextBlock Text="Split" VerticalAlignment="Center"/></StackPanel></Button>

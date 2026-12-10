@@ -41,8 +41,9 @@ public sealed partial class EditorWindow : Window
         _timer.Tick += (_, _) =>
         {
             if (!_playing) return;
-            _playheadSec += 0.033;
-            if (_playheadSec >= _session.DurationSeconds) _playheadSec = 0.0;
+            // Wall-clock playhead so picture and ffplay audio stay together.
+            _playheadSec = _playStartSec + _playClock.Elapsed.TotalSeconds;
+            if (_playheadSec >= _session.DurationSeconds) { _playheadSec = 0.0; StartPlayback(); }
             TimelineScrub.Value = _playheadSec;
             RenderPreview();
         };
@@ -53,8 +54,9 @@ public sealed partial class EditorWindow : Window
             _playing = !_playing;
             PlayLabel.Text = _playing ? "Pause" : "Play";
             PlayIcon.Icon = _playing ? "pause" : "play";
+            if (_playing) StartPlayback(); else { _audio.Stop(); RenderPreview(); }
         };
-        BtnRewind.Click += (_, _) => { _playheadSec = 0; TimelineScrub.Value = 0; RenderPreview(); };
+        BtnRewind.Click += (_, _) => { _playheadSec = 0; TimelineScrub.Value = 0; if (_playing) StartPlayback(); RenderPreview(); };
         BtnSplit.Click += (_, _) =>
         {
             if (_session.SplitAt(_playheadSec))
@@ -70,7 +72,11 @@ public sealed partial class EditorWindow : Window
             TxtStatus.Text = $"Added scale keyframe ({SliderScale.Value:0.00}x) at {_playheadSec:0.00}s";
             RenderPreview();
         };
-        BtnMuteAudio.IsCheckedChanged += (_, _) => _session.SetAudioMuted(BtnMuteAudio.IsChecked == true);
+        BtnMuteAudio.IsCheckedChanged += (_, _) =>
+        {
+            _session.SetAudioMuted(BtnMuteAudio.IsChecked == true);
+            if (_playing) StartPlayback();
+        };
 
         BtnAddVideo.Click += (_, _) => AddClipAndRefresh(_session.VideoTrackId, TrackKind.Video, "New Clip", 0xFFFFC94Au);
         BtnAddOverlay.Click += (_, _) => AddClipAndRefresh(_session.OverlayTrackId, TrackKind.Effect, "Glow FX", 0xFFA855F7u);
@@ -93,14 +99,20 @@ public sealed partial class EditorWindow : Window
             if (e.Property == Slider.ValueProperty && Math.Abs(TimelineScrub.Value - _playheadSec) > 0.005)
             {
                 _playheadSec = TimelineScrub.Value;
+                if (_playing) StartPlayback();
                 RenderPreview();
             }
         };
 
-        BtnExportJson.Click += (_, _) =>
+        BtnExportJson.Click += async (_, _) =>
         {
-            var json = _session.ExportJson();
-            TxtStatus.Text = $"Exported composition ({json.Length} bytes JSON)";
+            if (_exporting) return;
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export video", SuggestedFileName = Program.ProjectName + ".mp4", DefaultExtension = "mp4",
+                FileTypeChoices = new[] { new FilePickerFileType("MP4 video") { Patterns = new[] { "*.mp4" } } }
+            });
+            if (file?.TryGetLocalPath() is { } outPath) await ExportVideo(outPath);
         };
 
         BtnImportMedia.Click += async (_, _) =>
@@ -115,11 +127,53 @@ public sealed partial class EditorWindow : Window
         };
         foreach (var p in Program.ImportPaths) ImportMedia(p);
 
-        Closed += (_, _) => { _timer.Stop(); _session.Dispose(); };
+        TimelineSearch.TextChanged += (_, _) => RebuildTimelineUi();
+        if (Program.SnapshotPath is { } snap)
+            Opened += async (_, _) =>
+            {
+                // Development aid: --snapshot <png> saves the rendered window once thumbnails have decoded, then exits.
+                await Task.Delay(4000);
+                var size = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
+                using var rtb = new RenderTargetBitmap(size);
+                rtb.Render(this);
+                rtb.Save(snap);
+                Close();
+            };
+        if (Program.ExportPath is { } autoExport)
+            Opened += async (_, _) => { await ExportVideo(autoExport); Close(); };
+
+        Closed += (_, _) => { _timer.Stop(); _audio.Dispose(); _session.Dispose(); };
 
         OnGradeChanged();
         RebuildTimelineUi();
         RenderPreview();
+    }
+
+    private readonly AudioPreview _audio = new();
+    private readonly System.Diagnostics.Stopwatch _playClock = new();
+    private double _playStartSec;
+    private bool _exporting;
+
+    private void StartPlayback()
+    {
+        _playStartSec = _playheadSec;
+        _playClock.Restart();
+        if (!_session.AudioMuted) _audio.Start(_session.Clips, _playheadSec); else _audio.Stop();
+    }
+
+    private async Task ExportVideo(string outPath)
+    {
+        _exporting = true;
+        BtnExportJson.IsEnabled = false;
+        try
+        {
+            var opt = new ExportOptions(Program.CompWidth, Program.CompHeight, Program.CompFps);
+            var progress = new Progress<double>(p => TxtStatus.Text = $"Exporting… {p * 100:0}%");
+            await Task.Run(() => VideoExporter.ExportAsync(_session, outPath, opt, progress));
+            TxtStatus.Text = $"Exported {System.IO.Path.GetFileName(outPath)} ({_session.ExportDurationSeconds:0.0}s)";
+        }
+        catch (Exception ex) { TxtStatus.Text = "Export failed: " + ex.Message; }
+        finally { _exporting = false; BtnExportJson.IsEnabled = true; }
     }
 
     private void ImportMedia(string path)
@@ -192,7 +246,9 @@ public sealed partial class EditorWindow : Window
             [TrackKind.Video] = "film", [TrackKind.Effect] = "effects", [TrackKind.Text] = "text", [TrackKind.Audio] = "music"
         };
         int index = 0;
-        foreach (var clip in _session.Clips.OrderBy(c => c.TrackKind).ThenBy(c => c.StartSec))
+        var filter = TimelineSearch.Text?.Trim() ?? "";
+        foreach (var clip in _session.Clips.OrderBy(c => c.TrackKind).ThenBy(c => c.StartSec)
+                     .Where(c => filter.Length == 0 || c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
         {
             index++;
             var accent = Color.FromUInt32(clip.AccentRgba);
@@ -262,12 +318,13 @@ public sealed partial class EditorWindow : Window
                 // Only the part of the source the clip uses.
                 var info = MediaDecoder.Probe(path);
                 var total = info?.DurationSec ?? clip.DurationSec;
+                var norm = Math.Max(0.05f, peaks.Max()); // quiet files still show their shape
                 var pts = new Points();
                 for (var x = 0; x < (int)barW; x += 2)
                 {
                     var src = clip.SourceInSec + x / barW * clip.DurationSec;
                     var idx = Math.Clamp((int)(src / total * peaks.Length), 0, peaks.Length - 1);
-                    var a = peaks[idx] * 7;
+                    var a = peaks[idx] / norm * 7;
                     pts.Add(new Point(x, 8 - a)); pts.Add(new Point(x + 1, 8 + a));
                 }
                 poly.Points = pts;

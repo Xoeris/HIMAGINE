@@ -33,7 +33,7 @@ public sealed class CompositionSession : IDisposable
     public IReadOnlyList<ClipModel> Clips => _clips;
     public double DurationSeconds => Math.Max(10.0, _native.DurationSeconds);
 
-    public CompositionSession(int width = 1920, int height = 1080, double fps = 60.0)
+    public CompositionSession(int width = 1920, int height = 1080, double fps = 60.0, bool seedDemo = true)
     {
         Width = width;
         Height = height;
@@ -45,7 +45,7 @@ public sealed class CompositionSession : IDisposable
         TextTrackId = _native.AddTrack("T1 · Titles & Captions", TrackKind.Text);
         AudioTrackId = _native.AddTrack("A1 · Soundtrack", TrackKind.Audio);
 
-        SeedDemoTimeline();
+        if (seedDemo) SeedDemoTimeline();
     }
 
     private void SeedDemoTimeline()
@@ -136,19 +136,25 @@ public sealed class CompositionSession : IDisposable
         }
     }
 
-    public void SetAudioMuted(bool muted) => _native.SetTrackMuted(AudioTrackId, muted);
+    public bool AudioMuted { get; private set; }
+    public void SetAudioMuted(bool muted) { AudioMuted = muted; _native.SetTrackMuted(AudioTrackId, muted); }
+
+    /// <summary>Length of the finished video: the end of the last clip (the editor's 10 s minimum is only for the timeline).</summary>
+    public double ExportDurationSeconds => _clips.Count == 0 ? DurationSeconds : _clips.Max(c => c.StartSec + c.DurationSec);
 
     /// <summary>
     /// Renders the composition, then puts the decoded picture of the active media clip under it. With
     /// <paramref name="decode"/> false only already-decoded frames are used (the caller decodes in the background).
     /// Returns false when a media frame was needed but not ready.
     /// </summary>
-    public bool RenderFrame(double timeSec, int width, int height, byte[] rgbaBuffer, bool decode = true)
+    public bool RenderFrame(double timeSec, int width, int height, byte[] rgbaBuffer, bool decode = true,
+        Func<ClipModel, double, byte[]?>? frameSource = null)
     {
         _native.RenderFrame(timeSec, width, height, rgbaBuffer);
         if (ActiveMediaAt(timeSec) is not { } active) return true;
         byte[]? frame;
-        if (decode) frame = MediaDecoder.DecodeFrame(active.Clip.SourcePath!, active.SourceSec, width, height);
+        if (frameSource is not null) frame = frameSource(active.Clip, active.SourceSec);
+        else if (decode) frame = MediaDecoder.DecodeFrame(active.Clip.SourcePath!, active.SourceSec, width, height);
         else MediaDecoder.TryGetCachedFrame(active.Clip.SourcePath!, active.SourceSec, width, height, out frame);
         if (frame is null) return false;
         Buffer.BlockCopy(frame, 0, rgbaBuffer, 0, Math.Min(frame.Length, rgbaBuffer.Length));
