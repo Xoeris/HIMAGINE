@@ -13,95 +13,131 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
+import androidx.core.view.NestedScrollingChildHelper
+import androidx.core.view.ViewCompat
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** One clip on the main track: a range of a source video placed back to back with the others. */
-data class TimelineClip(
-    val id: Long,
-    val uri: android.net.Uri,
-    val name: String,
-    val sourceInMs: Long,
-    val durationMs: Long,
-    val sourceDurationMs: Long,
-    var muted: Boolean = false,
-    val volume: Float = 1f,
-)
-
-/** Music or a voiceover, placed freely on the timeline under the video. */
-data class AudioClip(
-    val id: Long,
-    val uri: android.net.Uri,
-    val name: String,
-    val startMs: Long,
-    val sourceInMs: Long,
-    val durationMs: Long,
-    val sourceDurationMs: Long,
-    val volume: Float = 1f,
-    val muted: Boolean = false,
-    val voice: Boolean = false,
-)
-
 /**
  * Mobile multi-lane timeline: a fixed centre playhead, a time ruler, the main video track drawn as a filmstrip of real
- * decoded frames, a "+" to add clips, and lanes for music, voiceover and text. Drag or fling to scrub, pinch to zoom,
- * tap a clip to select it, drag a selected audio clip to move it.
+ * decoded frames, one lane per text or overlay layer (topmost first) and as many audio lanes as the sounds need. Drag
+ * or fling to scrub, pinch to zoom, tap to select; drag a selected layer or sound to move it, or its right handle to
+ * change its length. Scrolling past either end is handed to the surrounding ReflectLayout.
  */
 class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    var clips: List<TimelineClip> = emptyList()
-        set(value) { field = value; positionMs = positionMs.coerceIn(0, totalMs); invalidate() }
-    var audioClips: List<AudioClip> = emptyList()
-        set(value) { field = value; invalidate() }
-    var onAudioMoved: ((Long, Long) -> Unit)? = null
+    var timeline = Timeline()
+        set(value) {
+            field = value
+            positionMs = positionMs.coerceIn(0, totalMs)
+            arrange()
+            requestLayout()
+            invalidate()
+        }
     /** Filmstrip frames per source uri, one per [thumbStepMs] of source time. */
     val thumbs = HashMap<android.net.Uri, List<Bitmap>>()
     var thumbStepMs = 1000L
 
     var selectedId: Long? = null
-        set(value) { field = value; invalidate(); onSelectionChanged?.invoke(value) }
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+            onSelectionChanged?.invoke(value)
+        }
     var onScrub: ((Long) -> Unit)? = null
     var onSelectionChanged: ((Long?) -> Unit)? = null
     var onAddClip: (() -> Unit)? = null
-    var onAddLane: ((String) -> Unit)? = null
+    var onAddAudio: (() -> Unit)? = null
+    var onAddText: (() -> Unit)? = null
+    /** A layer or sound was dragged: its id, new start and new length. */
+    var onItemChanged: ((Long, Long, Long) -> Unit)? = null
 
-    val totalMs: Long get() = clips.sumOf { it.durationMs }
+    val totalMs: Long get() = timeline.totalMs
     var positionMs: Long = 0
         private set
 
+    /** A movable bar in a lane: a layer or a sound. */
+    private class Item(
+        val id: Long, val startMs: Long, val durationMs: Long, val maxDurationMs: Long, val lane: Int,
+        val label: String, val paint: Paint,
+    )
+
     private val d = resources.displayMetrics.density
     private var pxPerSec = 64f * d
-    private val gutter = 0f
 
     private val rulerTop = 6f * d
     private val rulerH = 22f * d
-    private val videoTop get() = rulerTop + rulerH + 10f * d
+    private val videoTop = rulerTop + rulerH + 10f * d
     private val videoH = 56f * d
     private val laneH = 34f * d
-    private val audioTop get() = videoTop + videoH + 14f * d
-    private val voiceTop get() = audioTop + laneH + 8f * d
-    private val textTop get() = if (audioClips.any { it.voice }) voiceTop + laneH + 8f * d else voiceTop
+    private val laneGap = 8f * d
+    private val lanesTop = videoTop + videoH + 14f * d
+    private val handleW = 14f * d
+
+    private var items = listOf<Item>()
+    private var lanes = 0
+
+    private fun laneTop(lane: Int) = lanesTop + lane * (laneH + laneGap)
+    private val addAudioTop get() = laneTop(lanes)
+    private val addTextTop get() = laneTop(lanes + 1)
 
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF; strokeWidth = d }
     private val rulerText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt(); textSize = 10f * d; textAlign = Paint.Align.CENTER }
-    private val clipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#26262B") }
+    private val clipBg = fill("#26262B")
     private val sepPaint = Paint().apply { color = Color.parseColor("#0F0F10"); strokeWidth = 2f * d }
     private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600"); style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
-    private val selHandle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600") }
+    private val selHandle = fill("#FFD600")
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 10f * d; setShadowLayer(3f, 0f, 1f, Color.BLACK) }
-    private val lanePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1C1C20") }
+    private val lanePaint = fill("#1C1C20")
     private val laneText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt(); textSize = 12f * d }
-    private val plusBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val plusBg = fill("#FFFFFF")
     private val plusFg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; strokeWidth = 2.5f * d; strokeCap = Paint.Cap.ROUND }
     private val playheadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 2f * d }
     private val mutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600"); textSize = 10f * d }
-    private val musicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F6F5C") }
-    private val voicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#6A3FA0") }
+    private val musicPaint = fill("#1F6F5C")
+    private val voicePaint = fill("#6A3FA0")
+    private val textPaint = fill("#9A5B16")
+    private val overlayPaint = fill("#235A8C")
     private val rect = RectF()
-    /** The audio clip being dragged and where it would start. */
-    private var draggingId: Long? = null
-    private var dragStartMs = 0f
     private val clipPath = Path()
+
+    private fun fill(color: String) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.parseColor(color) }
+
+    /** Gives layers their own lanes and packs sounds into the fewest lanes where none overlap. */
+    private fun arrange() {
+        val list = ArrayList<Item>()
+        var lane = 0
+        for (l in timeline.layers.asReversed()) {
+            val label = when (l.kind) {
+                LayerKind.TEXT -> "T  ${l.text.replace('\n', ' ')}"
+                LayerKind.IMAGE -> "▣  ${l.name}"
+                LayerKind.VIDEO -> "▶  ${l.name}"
+            }
+            val longest = if (l.kind == LayerKind.VIDEO) l.sourceDurationMs - l.sourceInMs else Long.MAX_VALUE
+            list += Item(l.id, l.startMs, l.durationMs, longest, lane++, label,
+                if (l.kind == LayerKind.TEXT) textPaint else overlayPaint)
+        }
+        val ends = ArrayList<Long>()
+        for (a in timeline.audio.sortedBy { it.startMs }) {
+            var slot = ends.indexOfFirst { it <= a.startMs }
+            if (slot < 0) { slot = ends.size; ends.add(0) }
+            ends[slot] = a.startMs + a.durationMs
+            val level = if (a.muted) "  muted" else if (a.volume < 0.995f) "  ${(a.volume * 100).toInt()}%" else ""
+            list += Item(a.id, a.startMs, a.durationMs, a.sourceDurationMs - a.sourceInMs, lane + slot,
+                "♪  ${a.name}$level", if (a.voice) voicePaint else musicPaint)
+        }
+        items = list
+        lanes = lane + ends.size
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val content = (addTextTop + laneH + 12f * d).toInt()
+        val given = MeasureSpec.getSize(heightMeasureSpec)
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(given, content) else content
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), max(height, suggestedMinimumHeight))
+    }
 
     private val scroller = OverScroller(context)
     private var userScrubbing = false
@@ -121,12 +157,22 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         onScrub?.invoke(positionMs)
     }
 
+    // ---- drawing -----------------------------------------------------------------------------------------------------
+
+    private var dragId: Long? = null
+    private var dragResize = false
+    private var dragStart = 0f
+    private var dragDuration = 0f
+
+    private fun startOf(i: Item) = if (i.id == dragId) dragStart.toLong() else i.startMs
+    private fun durationOf(i: Item) = if (i.id == dragId) dragDuration.toLong() else i.durationMs
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawRuler(canvas)
 
         var start = 0L
-        for (c in clips) {
+        for (c in timeline.clips) {
             val l = xOf(start); val r = xOf(start + c.durationMs)
             start += c.durationMs
             if (r < 0 || l > width) continue
@@ -143,8 +189,6 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
             if (c.id == selectedId) {
                 rect.set(l, videoTop, r, videoTop + videoH)   // drawFilmstrip reuses rect per frame
                 canvas.drawRoundRect(rect, 6f * d, 6f * d, selPaint)
-                canvas.drawRoundRect(l - 10f * d, videoTop, l, videoTop + videoH, 4f * d, 4f * d, selHandle)
-                canvas.drawRoundRect(r, videoTop, r + 10f * d, videoTop + videoH, 4f * d, 4f * d, selHandle)
             }
         }
 
@@ -156,9 +200,9 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.drawLine(rect.centerX() - 8f * d, rect.centerY(), rect.centerX() + 8f * d, rect.centerY(), plusFg)
         canvas.drawLine(rect.centerX(), rect.centerY() - 8f * d, rect.centerX(), rect.centerY() + 8f * d, plusFg)
 
-        if (audioClips.none { !it.voice }) drawLane(canvas, audioTop, "♪  Add audio")
-        for (a in audioClips) drawAudio(canvas, a)
-        drawLane(canvas, textTop, "T  Add text")
+        for (i in items) drawItem(canvas, i)
+        drawAddLane(canvas, addAudioTop, "♪  Add audio")
+        drawAddLane(canvas, addTextTop, "T  Add text")
 
         canvas.drawLine(width / 2f, rulerTop, width / 2f, height.toFloat() - 4f * d, playheadPaint)
         canvas.drawCircle(width / 2f, rulerTop + 2f * d, 4f * d, playheadPaint)
@@ -199,30 +243,23 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
     }
 
-    private fun laneTop(a: AudioClip) = if (a.voice) voiceTop else audioTop
-
-    private fun startOf(a: AudioClip) = if (a.id == draggingId) dragStartMs.toLong() else a.startMs
-
-    private fun audioAt(x: Float, y: Float): AudioClip? = audioClips.lastOrNull {
-        val top = laneTop(it)
-        y in top..(top + laneH) && x >= xOf(startOf(it)) && x <= xOf(startOf(it) + it.durationMs)
-    }
-
-    private fun drawAudio(canvas: Canvas, a: AudioClip) {
-        val top = laneTop(a)
-        val l = xOf(startOf(a)); val r = xOf(startOf(a) + a.durationMs)
+    private fun drawItem(canvas: Canvas, i: Item) {
+        val top = laneTop(i.lane)
+        val l = xOf(startOf(i)); val r = xOf(startOf(i) + durationOf(i))
         if (r < 0 || l > width) return
         rect.set(l, top, r, top + laneH)
-        canvas.drawRoundRect(rect, 6f * d, 6f * d, if (a.voice) voicePaint else musicPaint)
+        canvas.drawRoundRect(rect, 6f * d, 6f * d, i.paint)
         canvas.save()
         canvas.clipRect(rect)
-        val level = if (a.muted) "muted" else if (a.volume < 0.995f) "${(a.volume * 100).toInt()}%" else ""
-        canvas.drawText("${a.name}  $level", max(l, 0f) + 8f * d, top + laneH / 2 + 4f * d, labelPaint)
+        canvas.drawText(i.label, max(l, 0f) + 8f * d, top + laneH / 2 + 4f * d, labelPaint)
         canvas.restore()
-        if (a.id == selectedId) canvas.drawRoundRect(rect, 6f * d, 6f * d, selPaint)
+        if (i.id == selectedId) {
+            canvas.drawRoundRect(rect, 6f * d, 6f * d, selPaint)
+            canvas.drawRoundRect(r, top, r + handleW, top + laneH, 4f * d, 4f * d, selHandle)
+        }
     }
 
-    private fun drawLane(canvas: Canvas, top: Float, label: String) {
+    private fun drawAddLane(canvas: Canvas, top: Float, label: String) {
         val l = max(xOf(0), 12f * d)
         rect.set(l, top, width - 12f * d, top + laneH)
         canvas.drawRoundRect(rect, 6f * d, 6f * d, lanePaint)
@@ -231,30 +268,65 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     // ---- input -------------------------------------------------------------------------------------------------------
 
+    private val nested = NestedScrollingChildHelper(this).apply { isNestedScrollingEnabled = true }
+
+    private fun itemAt(x: Float, y: Float): Item? = items.lastOrNull {
+        val top = laneTop(it.lane)
+        y in top..(top + laneH) && x >= xOf(it.startMs) && x <= xOf(it.startMs + it.durationMs)
+    }
+
+    /** Scrolls by finger movement; what goes past an end is offered to the ReflectLayout around us. */
+    private fun scrollBy(dx: Float) {
+        var delta = dx.toInt()
+        val used = IntArray(2)
+        if (nested.dispatchNestedPreScroll(delta, 0, used, null, ViewCompat.TYPE_TOUCH)) delta -= used[0]
+        val range = (totalMs / 1000f * pxPerSec).toInt()
+        val at = (positionMs / 1000f * pxPerSec).toInt()
+        val beyond = xime.ui.layout.FlowRow.beyondEnd(at, delta, range)
+        if (beyond != 0) nested.dispatchNestedScroll(delta - beyond, 0, beyond, 0, null, ViewCompat.TYPE_TOUCH)
+        scrubTo(positionMs + ((delta - beyond) / pxPerSec * 1000f).toLong())
+    }
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             scroller.forceFinished(true)
-            val hit = audioAt(e.x, e.y)
-            if (hit != null && hit.id == selectedId) {
-                draggingId = hit.id
-                dragStartMs = hit.startMs.toFloat()
+            val selected = items.firstOrNull { it.id == selectedId } ?: return true
+            val top = laneTop(selected.lane)
+            val right = xOf(selected.startMs + selected.durationMs)
+            if (e.y in top..(top + laneH) && e.x >= xOf(selected.startMs) && e.x <= right + handleW * 1.5f) {
+                dragId = selected.id
+                dragResize = e.x >= right - handleW
+                dragStart = selected.startMs.toFloat()
+                dragDuration = selected.durationMs.toFloat()
+                parent?.requestDisallowInterceptTouchEvent(true)
             }
             return true
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (draggingId != null) {
-                dragStartMs = (dragStartMs - dx / pxPerSec * 1000f).coerceIn(0f, max(0f, totalMs - 100f))
+            val item = items.firstOrNull { it.id == dragId }
+            if (item != null) {
+                val ms = -dx / pxPerSec * 1000f
+                if (dragResize) {
+                    dragDuration = (dragDuration + ms).coerceIn(200f, max(200f, item.maxDurationMs.toFloat()))
+                } else {
+                    dragStart = (dragStart + ms).coerceIn(0f, max(0f, totalMs - 100f))
+                }
                 invalidate()
                 return true
             }
-            userScrubbing = true
-            scrubTo(positionMs + (dx / pxPerSec * 1000f).toLong())
+            if (!userScrubbing) {
+                // A mostly vertical drag belongs to the lane list around us.
+                if (abs(dy) > abs(dx)) return true
+                userScrubbing = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            scrollBy(dx)
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            if (draggingId != null) return true
+            if (dragId != null || !userScrubbing) return true
             val pxPos = (positionMs / 1000f * pxPerSec).toInt()
             scroller.fling(pxPos, 0, -vx.toInt(), 0, 0, (totalMs / 1000f * pxPerSec).toInt(), 0, 0)
             postInvalidateOnAnimation()
@@ -263,13 +335,14 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val endX = xOf(totalMs) + 14f * d
-            if (e.y in videoTop..(videoTop + videoH) && e.x in endX..(endX + 36f * d)) { onAddClip?.invoke(); return true }
-            audioAt(e.x, e.y)?.let { selectedId = if (selectedId == it.id) null else it.id; return true }
-            if (e.y in audioTop..(audioTop + laneH)) { onAddLane?.invoke("audio"); return true }
-            if (e.y in textTop..(textTop + laneH)) { onAddLane?.invoke("text"); return true }
-            if (e.y in videoTop..(videoTop + videoH)) {
+            val onVideo = e.y in videoTop..(videoTop + videoH)
+            if (onVideo && e.x in endX..(endX + 36f * d)) { onAddClip?.invoke(); return true }
+            itemAt(e.x, e.y)?.let { selectedId = if (selectedId == it.id) null else it.id; return true }
+            if (e.y in addAudioTop..(addAudioTop + laneH)) { onAddAudio?.invoke(); return true }
+            if (e.y in addTextTop..(addTextTop + laneH)) { onAddText?.invoke(); return true }
+            if (onVideo) {
                 var start = 0L
-                for (c in clips) {
+                for (c in timeline.clips) {
                     if (e.x >= xOf(start) && e.x <= xOf(start + c.durationMs)) {
                         selectedId = if (selectedId == c.id) null else c.id
                         return true
@@ -282,7 +355,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
     })
 
-    private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+    private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             pxPerSec = (pxPerSec * detector.scaleFactor).coerceIn(12f * d, 400f * d)
             invalidate()
@@ -300,18 +373,38 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
     }
 
+    /** Screen x of our left edge when the finger went down; the ReflectLayout moves it while stretching. */
+    private var restingLeft = 0f
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        parent?.requestDisallowInterceptTouchEvent(true)
-        scale.onTouchEvent(event)
-        if (!scale.isInProgress) gestures.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            restingLeft = event.rawX - event.x
+            userScrubbing = false
+            nested.startNestedScroll(ViewCompat.SCROLL_AXIS_HORIZONTAL, ViewCompat.TYPE_TOUCH)
+        }
+        // Measure the finger against the resting position, or the stretch would eat its own movement.
+        val steady = MotionEvent.obtain(event)
+        steady.offsetLocation(event.rawX - restingLeft - event.x, 0f)
+        if (event.pointerCount > 1) parent?.requestDisallowInterceptTouchEvent(true)
+        pinch.onTouchEvent(steady)
+        if (!pinch.isInProgress) gestures.onTouchEvent(steady)
+        steady.recycle()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> isPressed = true
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isPressed = false
                 if (scroller.isFinished) userScrubbing = false
-                draggingId?.let { id ->
-                    draggingId = null
-                    onAudioMoved?.invoke(id, dragStartMs.toLong())
+                nested.stopNestedScroll(ViewCompat.TYPE_TOUCH)
+                val id = dragId
+                if (id != null) {
+                    dragId = null
+                    val item = items.firstOrNull { it.id == id }
+                    val start = dragStart.toLong()
+                    val length = dragDuration.toLong()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && item != null &&
+                        (start != item.startMs || length != item.durationMs)) {
+                        onItemChanged?.invoke(id, start, length)
+                    }
                     invalidate()
                 }
             }

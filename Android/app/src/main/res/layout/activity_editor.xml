@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Mobile editor in the XIME (Xoeris) dark + gold style: top bar, preview, transport, multi-lane timeline, tool dock. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/editorRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -41,6 +42,19 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btnSave"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Save"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/btnResolution"
             android:layout_width="wrap_content"
             android:layout_height="32dp"
@@ -75,18 +89,11 @@
         android:layout_weight="1"
         android:background="#FF000000">
 
-        <TextureView
-            android:id="@+id/previewSurface"
+        <com.xoeris.himagine.StageView
+            android:id="@+id/stage"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_gravity="center" />
-
-        <ImageView
-            android:id="@+id/previewStill"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter" />
 
         <LinearLayout
             android:id="@+id/emptyState"
@@ -191,29 +198,54 @@
         </LinearLayout>
     </RelativeLayout>
 
-    <!-- Timeline -->
-    <com.xoeris.himagine.TimelineView
-        android:id="@+id/timelineView"
+    <!-- Timeline: lanes scroll up and down, time scrolls sideways, both with ReflectLayout's overscroll. -->
+    <xime.ui.layout.ReflectLayout
         android:layout_width="match_parent"
         android:layout_height="250dp"
-        android:background="#FF0F0F10" />
+        android:background="#FF0F0F10"
+        app:xoerisOrientation="vertical">
 
-    <!-- Tool dock: main tools, or clip tools while a clip is selected -->
-    <HorizontalScrollView
+        <xime.ui.layout.FlowLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <xime.ui.layout.ReflectLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:xoerisOrientation="horizontal">
+
+                <com.xoeris.himagine.TimelineView
+                    android:id="@+id/timelineView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="250dp" />
+            </xime.ui.layout.ReflectLayout>
+        </xime.ui.layout.FlowLayout>
+    </xime.ui.layout.ReflectLayout>
+
+    <!-- Tool dock: main tools, or tools for the selected item -->
+    <xime.ui.layout.ReflectLayout
         android:id="@+id/dockScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#FF141416"
-        android:scrollbars="none">
+        app:xoerisOrientation="horizontal">
 
-        <LinearLayout
-            android:id="@+id/toolDock"
-            android:layout_width="wrap_content"
+        <xime.ui.layout.FlowRow
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="10dp" />
-    </HorizontalScrollView>
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/toolDock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="10dp" />
+        </xime.ui.layout.FlowRow>
+    </xime.ui.layout.ReflectLayout>
 </LinearLayout>

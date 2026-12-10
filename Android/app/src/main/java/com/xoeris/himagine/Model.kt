@@ -1,0 +1,138 @@
+package com.xoeris.himagine
+
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import xime.studio.Transform
+
+/** Where a visual item sits: offset from the centre (fractions of the canvas), size, clockwise turn and opacity. */
+data class Xform(
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotation: Float = 0f,
+    val opacity: Float = 1f,
+) {
+    fun toStudio() = Transform(x, y, scale, rotation, opacity)
+}
+
+/** One clip on the main track: a range of a source video placed back to back with the others. */
+data class TimelineClip(
+    val id: Long,
+    val uri: Uri,
+    val name: String,
+    val sourceInMs: Long,
+    val durationMs: Long,
+    val sourceDurationMs: Long,
+    val muted: Boolean = false,
+    val volume: Float = 1f,
+    val transform: Xform = Xform(),
+)
+
+/** Music or a voiceover, placed freely on the timeline. Any number may overlap. */
+data class AudioClip(
+    val id: Long,
+    val uri: Uri,
+    val name: String,
+    val startMs: Long,
+    val sourceInMs: Long,
+    val durationMs: Long,
+    val sourceDurationMs: Long,
+    val volume: Float = 1f,
+    val muted: Boolean = false,
+    val voice: Boolean = false,
+)
+
+enum class LayerKind { TEXT, IMAGE, VIDEO }
+
+/** Something drawn over the main video. Later layers in the list are drawn on top. */
+data class Layer(
+    val id: Long,
+    val kind: LayerKind,
+    val name: String,
+    val startMs: Long,
+    val durationMs: Long,
+    val uri: Uri? = null,
+    val text: String = "",
+    val color: Int = -1,
+    val sourceInMs: Long = 0,
+    /** Length of the video behind a VIDEO layer; 0 for text and pictures, which can be any length. */
+    val sourceDurationMs: Long = 0,
+    val volume: Float = 1f,
+    val muted: Boolean = false,
+    val transform: Xform = Xform(),
+)
+
+/** Everything an edit can change. */
+data class Timeline(
+    val clips: List<TimelineClip> = emptyList(),
+    val audio: List<AudioClip> = emptyList(),
+    val layers: List<Layer> = emptyList(),
+) {
+    val totalMs: Long get() = clips.sumOf { it.durationMs }
+    val maxId: Long get() = (clips.map { it.id } + audio.map { it.id } + layers.map { it.id }).maxOrNull() ?: 0
+    val isEmpty: Boolean get() = clips.isEmpty() && audio.isEmpty() && layers.isEmpty()
+}
+
+/** A project as stored by XIME.Studio's ProjectStore. A draft is one that was never saved by name. */
+data class Project(
+    val name: String,
+    val saved: Boolean,
+    val portrait: Boolean,
+    val timeline: Timeline,
+) {
+    fun toJson(): String = JSONObject()
+        .put("version", 1)
+        .put("name", name)
+        .put("saved", saved)
+        .put("portrait", portrait)
+        .put("clips", JSONArray(timeline.clips.map {
+            JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("in", it.sourceInMs)
+                .put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs).put("muted", it.muted)
+                .put("volume", it.volume.toDouble()).put("transform", it.transform.toJson())
+        }))
+        .put("audio", JSONArray(timeline.audio.map {
+            JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
+                .put("in", it.sourceInMs).put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs)
+                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("voice", it.voice)
+        }))
+        .put("layers", JSONArray(timeline.layers.map {
+            JSONObject().put("id", it.id).put("kind", it.kind.name).put("name", it.name).put("start", it.startMs)
+                .put("duration", it.durationMs).put("uri", it.uri?.toString() ?: "").put("text", it.text)
+                .put("color", it.color).put("in", it.sourceInMs).put("sourceDuration", it.sourceDurationMs)
+                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("transform", it.transform.toJson())
+        }))
+        .toString()
+
+    companion object {
+        fun fromJson(text: String): Project? = runCatching {
+            val o = JSONObject(text)
+            val clips = o.getJSONArray("clips").objects().map {
+                TimelineClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("in"),
+                    it.getLong("duration"), it.getLong("sourceDuration"), it.getBoolean("muted"),
+                    it.getDouble("volume").toFloat(), xform(it.getJSONObject("transform")))
+            }
+            val audio = o.getJSONArray("audio").objects().map {
+                AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),
+                    it.getLong("in"), it.getLong("duration"), it.getLong("sourceDuration"),
+                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), it.getBoolean("voice"))
+            }
+            val layers = o.getJSONArray("layers").objects().map {
+                Layer(it.getLong("id"), LayerKind.valueOf(it.getString("kind")), it.getString("name"),
+                    it.getLong("start"), it.getLong("duration"),
+                    it.getString("uri").takeIf { u -> u.isNotEmpty() }?.let(Uri::parse), it.getString("text"),
+                    it.getInt("color"), it.getLong("in"), it.getLong("sourceDuration"),
+                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), xform(it.getJSONObject("transform")))
+            }
+            Project(o.getString("name"), o.getBoolean("saved"), o.getBoolean("portrait"), Timeline(clips, audio, layers))
+        }.getOrNull()
+
+        private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+        private fun Xform.toJson() = JSONObject().put("x", x.toDouble()).put("y", y.toDouble())
+            .put("scale", scale.toDouble()).put("rotation", rotation.toDouble()).put("opacity", opacity.toDouble())
+
+        private fun xform(o: JSONObject) = Xform(o.getDouble("x").toFloat(), o.getDouble("y").toFloat(),
+            o.getDouble("scale").toFloat(), o.getDouble("rotation").toFloat(), o.getDouble("opacity").toFloat())
+    }
+}
