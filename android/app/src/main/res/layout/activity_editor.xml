@@ -1,219 +1,219 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- CapCut Mobile Editor Layout Reference (photo_2026-12-09_15-11-53.jpg) styled in HIDE dark theme -->
+<!-- Mobile editor in the XIME (Xoeris) dark + gold style: top bar, preview, transport, multi-lane timeline, tool dock. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/editorRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/editor_canvas_bg"
+    android:background="#FF0A0A0B"
     android:orientation="vertical">
 
-    <!-- 1. Top Bar: Close, Search | AI UHD pill, Cyan Export pill -->
-    <RelativeLayout
+    <!-- Top bar -->
+    <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:paddingHorizontal="14dp"
-        android:paddingTop="8dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="12dp">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_alignParentStart="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnClose"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:gravity="center"
-                android:text="✕"
-                android:textColor="@color/md_theme_dark_onSurface"
-                android:textSize="20sp" />
-
-            <TextView
-                android:id="@+id/btnSearch"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:gravity="center"
-                android:text="⌕"
-                android:textColor="@color/md_theme_dark_onSurface"
-                android:textSize="22sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_alignParentEnd="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnResolution"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginEnd="8dp"
-                android:background="@color/editor_pill_bg"
-                android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="AI UHD ▾"
-                android:textColor="@color/md_theme_dark_onSurface"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnExport"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:background="@color/editor_export_cyan"
-                android:gravity="center"
-                android:paddingHorizontal="16dp"
-                android:text="@string/export_label"
-                android:textColor="@color/yellow_on_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </RelativeLayout>
-
-    <!-- Export Draft sub-pill (top-right, matching screenshot) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:paddingEnd="14dp">
+        <ImageButton
+            android:id="@+id/btnClose"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/xoeris_arrow_back"
+            android:tint="#FFFFFFFF" />
 
         <TextView
-            android:id="@+id/btnExportDraft"
-            android:layout_width="wrap_content"
+            android:id="@+id/txtProjectName"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="@color/editor_pill_bg"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="4dp"
-            android:text="@string/export_draft_label"
-            android:textColor="@color/md_theme_dark_onSurface"
-            android:textSize="11sp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#E6FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnResolution"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="1080P ▾"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnExport"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_pill_gold"
+            android:gravity="center"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="Export"
+            android:textColor="#FF000000"
+            android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 2. Center Video Preview Canvas (rendered live by HLIB.Imaging JNI) -->
+    <!-- Preview -->
     <FrameLayout
+        android:id="@+id/previewFrame"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#000000"
-        android:padding="12dp">
+        android:background="#FF000000">
 
-        <ImageView
-            android:id="@+id/previewView"
+        <TextureView
+            android:id="@+id/previewSurface"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:contentDescription="Composition Preview"
+            android:layout_gravity="center" />
+
+        <ImageView
+            android:id="@+id/previewStill"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
             android:scaleType="fitCenter" />
+
+        <LinearLayout
+            android:id="@+id/emptyState"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_glass_card"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_icon_tile"
+                android:contentDescription="@null"
+                android:padding="7dp"
+                android:src="@drawable/xoeris_add"
+                android:tint="#FF000000" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Add a video to start"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </FrameLayout>
 
-    <!-- 3. Mid Transport Bar: Fullscreen | Play | Aspect/PIP, Undo, Redo -->
+    <!-- Transport -->
     <RelativeLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:background="@color/editor_canvas_bg"
-        android:paddingHorizontal="16dp">
+        android:layout_height="48dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="12dp">
 
         <TextView
-            android:id="@+id/btnFullscreen"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:id="@+id/txtTimecode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
-            android:gravity="center"
-            android:text="⛶"
-            android:textColor="@color/md_theme_dark_onSurface"
-            android:textSize="18sp" />
+            android:fontFamily="monospace"
+            android:text="00:00 / 00:00"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp" />
 
-        <TextView
+        <ImageButton
             android:id="@+id/btnPlay"
             android:layout_width="44dp"
-            android:layout_height="36dp"
+            android:layout_height="44dp"
             android:layout_centerInParent="true"
-            android:gravity="center"
-            android:text="▶"
-            android:textColor="@color/md_theme_dark_onSurface"
-            android:textSize="22sp" />
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Play"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/xoeris_play_arrow"
+            android:tint="#FFFFFFFF" />
 
         <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btnUndo"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:gravity="center"
-                android:text="↶"
-                android:textColor="@color/md_theme_dark_onSurface"
-                android:textSize="20sp" />
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Undo"
+                android:padding="9dp"
+                android:rotationY="180"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_redo"
+                android:tint="#FFFFFFFF" />
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btnRedo"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:gravity="center"
-                android:text="↷"
-                android:textColor="@color/md_theme_dark_onSurface"
-                android:textSize="20sp" />
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Redo"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_redo"
+                android:tint="#FFFFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btnFullscreen"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Fullscreen"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/xoeris_fullscreen"
+                android:tint="#FFFFFFFF" />
         </LinearLayout>
     </RelativeLayout>
 
-    <!-- 4. Timecode Strip + Multi-Track CapCut Timeline with Fixed White Center Playhead -->
-    <LinearLayout
+    <!-- Timeline -->
+    <com.xoeris.himagine.TimelineView
+        android:id="@+id/timelineView"
         android:layout_width="match_parent"
-        android:layout_height="245dp"
-        android:background="@color/editor_panel_bg"
-        android:orientation="vertical">
+        android:layout_height="250dp"
+        android:background="#FF0F0F10" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="12dp">
-
-            <TextView
-                android:id="@+id/txtTimecode"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="00:00 / 00:10"
-                android:textColor="@color/md_theme_dark_onSurfaceVariant"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <com.xoeris.himagine.TimelineView
-            android:id="@+id/timelineView"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-    </LinearLayout>
-
-    <!-- 5. Bottom Horizontal Tool Dock: Edit | Audio | Text | Effects | Overlay | Captions -->
+    <!-- Tool dock: main tools, or clip tools while a clip is selected -->
     <HorizontalScrollView
+        android:id="@+id/dockScroll"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="@color/editor_canvas_bg"
+        android:layout_height="wrap_content"
+        android:background="#FF141416"
         android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/toolDock"
             android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
+            android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp">
-
-            <TextView android:id="@+id/toolEdit" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="✂\nEdit" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-            <TextView android:id="@+id/toolAudio" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="♪\nAudio" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-            <TextView android:id="@+id/toolText" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="T\nText" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-            <TextView android:id="@+id/toolEffects" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="✦\nEffects" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-            <TextView android:id="@+id/toolOverlay" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="▣\nOverlay" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-            <TextView android:id="@+id/toolCaptions" android:layout_width="68dp" android:layout_height="wrap_content" android:gravity="center" android:text="CC\nCaptions" android:textColor="@color/md_theme_dark_onSurface" android:textSize="11sp" />
-        </LinearLayout>
+            android:paddingStart="6dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="10dp" />
     </HorizontalScrollView>
 </LinearLayout>
