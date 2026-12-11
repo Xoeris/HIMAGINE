@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using HIMAGINE.Shared;
 using HLIB.Imaging;
+using XIME.UI;
 
 namespace HIMAGINE.Editor;
 
@@ -19,7 +21,7 @@ internal sealed class ExportPanel
     private readonly long _durationMs;
     private readonly Action<ExportOptions> _changed;
     private readonly Action _closed;
-    private Slider _bitrate = null!;
+    private LinearProgressBar _bitrate = null!;
     private bool _following;
 
     public ExportOptions Options { get; private set; }
@@ -60,7 +62,7 @@ internal sealed class ExportPanel
 
         column.Children.Add(Heading("Bitrate (Mbps)", _bitrateNote));
         var bitrate = Steps(Options.MbpsStep, v => $"{Editing.Mbps(v)}", v => { if (!_following) Change(Options with { ChosenMbpsStep = v }); });
-        _bitrate = (Slider)((Panel)bitrate).Children[0];
+        _bitrate = (LinearProgressBar)((Panel)bitrate).Children[0];
         column.Children.Add(bitrate);
         _size.HorizontalAlignment = HorizontalAlignment.Center;
         _size.Margin = new Thickness(0, 10, 0, 0);
@@ -163,13 +165,14 @@ internal sealed class ExportPanel
     /// <summary>A slider that stops on five values, with their names under it.</summary>
     private static Control Steps(int step, Func<int, string> name, Action<int> changed)
     {
-        var slider = new Slider
+        var slider = new LinearProgressBar
         {
-            Minimum = 0, Maximum = Editing.Steps - 1, Value = step, TickFrequency = 1, IsSnapToTickEnabled = true,
-            Margin = new Thickness(8, -4),
+            Minimum = 0, Maximum = Editing.Steps - 1, Value = step, Step = 1, Margin = new Thickness(0, 2),
+            ValueFormat = v => name((int)Math.Round(v)),
         };
-        slider.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) changed((int)Math.Round(slider.Value)); };
-        var names = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2*,2*,2*,*") };
+        slider.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) changed((int)Math.Round(slider.Value)); };
+        // The names sit under the bar, not under the value written after it.
+        var names = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2*,2*,2*,*"), Margin = new Thickness(0, 0, 38, 0) };
         for (var i = 0; i < Editing.Steps; i++)
         {
             var label = Ui.Label(name(i), 10, Ui.Muted);

@@ -547,8 +547,8 @@ public sealed partial class EditorWindow : Window
     internal async Task ExportTo(string path)
     {
         var cancel = _export = new CancellationTokenSource();
-        var bar = new ProgressBar { Maximum = 1, Foreground = Ui.Accent, Height = 10 };
-        var percent = Ui.Label("0%", 12, Ui.Accent);
+        var bar = new XIME.UI.LinearProgressBar { Maximum = 1, IsSeekable = false };
+        var percent = Ui.Label("0%", 12, bar.ProgressBrush);
         var sheet = new Sheet(_overlay, "Exporting video") { Cancelable = false }
             .Content(bar).Content(percent)
             .Button("Cancel", cancel.Cancel, closes: false)
