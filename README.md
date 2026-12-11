@@ -36,8 +36,15 @@ The window follows the layout of motion graphics editors such as EffectCraft:
 
 Help, Keyboard shortcuts lists the keys.
 
-The separate Hub (`HIMAGINEHub`) is the home screen with New video, Drafts and Projects. Right-click a card to rename
-or delete it.
+The separate Hub (`HIMAGINEHub`) is the home screen, in the same design as HENGINE Hub:
+
+- **Projects** shows your drafts and saved projects, their disk usage and recent activity. Click one to open it;
+  its menu renames or deletes it.
+- **Templates** starts a landscape or portrait video.
+- **Editor** and **About** show what is installed and where projects are kept.
+
+The editor is opened from the Hub. Run on its own it opens the Hub instead; set `HIMAGINE_ALLOW_DIRECT=1` to skip
+that while developing.
 
 ## Project layout
 

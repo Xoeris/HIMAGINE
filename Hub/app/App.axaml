@@ -2,15 +2,120 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="HIMAGINE.Hub.App"
              RequestedThemeVariant="Dark">
+  <!-- HENGINE Hub's colours, cards and buttons. -->
+  <Application.Resources>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F0F5"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8B8B99"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#5A5A68"/>
+    <SolidColorBrush x:Key="AccentYellowBrush" Color="#FFC94A"/>
+    <SolidColorBrush x:Key="AccentGreenBrush" Color="#6CC24A"/>
+    <SolidColorBrush x:Key="BgMainBrush" Color="#1B1B1F"/>
+    <SolidColorBrush x:Key="BgCardBrush" Color="#242428"/>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme DensityStyle="Compact">
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#2D8CEB" />
+        <ColorPaletteResources x:Key="Dark" Accent="#FFC94A" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector=":is(Control)">
       <Setter Property="FocusAdorner" Value="{x:Null}"/>
     </Style>
     <StyleInclude Source="avares://HIMAGINEHub/Chrome.axaml" />
+
+    <Style Selector="Border.dashCard">
+      <Setter Property="Background" Value="{StaticResource BgCardBrush}"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="20"/>
+    </Style>
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+      <Setter Property="FontSize" Value="34"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="TextBlock.pageSubtitle">
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Margin" Value="0,2,0,0"/>
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="Button.navButton, Button.pillYellow, Button.pillOutline, Button.row">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Bd" CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.navButton">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="2,0,0,0"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="10"/>
+      <Setter Property="Margin" Value="0,2"/>
+      <Setter Property="FontSize" Value="13.5"/>
+    </Style>
+    <Style Selector="Button.navButton:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="#18181E"/>
+    </Style>
+    <!-- The page you are on: gold, with the accent down its left edge. -->
+    <Style Selector="Button.navButton.active">
+      <Setter Property="Background" Value="#18140A"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentYellowBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource AccentYellowBrush}"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="Button.navButton Path">
+      <Setter Property="Fill" Value="{Binding $parent[Button].Foreground}"/>
+    </Style>
+
+    <Style Selector="Button.pillYellow">
+      <Setter Property="Background" Value="{StaticResource AccentYellowBrush}"/>
+      <Setter Property="Foreground" Value="#1B1B1F"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="Padding" Value="20,8"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="Button.pillYellow:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="#FFD770"/>
+    </Style>
+    <Style Selector="Button.pillOutline">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+      <Setter Property="BorderBrush" Value="#33333D"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="Padding" Value="18,8"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.pillOutline:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="#2C2C34"/>
+    </Style>
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="0,6"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="#2C2C34"/>
+    </Style>
   </Application.Styles>
 </Application>

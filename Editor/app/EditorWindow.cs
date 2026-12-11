@@ -53,7 +53,7 @@ public sealed partial class EditorWindow : Window
         var existing = _library.Load(_id);
         _name = existing?.Name ?? "Draft " + DateTime.Now.ToString("d MMM HH:mm");
         _saved = existing?.Saved ?? false;
-        _portrait = existing?.Portrait ?? false;
+        _portrait = existing?.Portrait ?? Program.Portrait ?? false;
         _timeline = existing?.Timeline ?? Timeline.Empty;
 
         BuildLayout();
@@ -335,7 +335,7 @@ public sealed partial class EditorWindow : Window
             var info = Media.Probe(Path.GetFullPath(path));
             if (info is not { HasVideo: true, IsStill: false, DurationMs: > 0 }) { Say($"Couldn't read {Path.GetFileName(path)}"); continue; }
             // The first video sets the canvas upright or wide.
-            if (next.Clips.Count == 0) _portrait = info.Height > info.Width;
+            if (next.Clips.Count == 0 && Program.Portrait is null) _portrait = info.Height > info.Width;
             last = next.MaxId + 1;
             next = next with { Clips = next.Clips.Append(new VideoClip(last.Value, info.Path, Path.GetFileName(path), 0, info.DurationMs, info.DurationMs)).ToList() };
         }
