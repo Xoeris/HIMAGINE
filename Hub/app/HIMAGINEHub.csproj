@@ -7,7 +7,12 @@
     <AssemblyName>HIMAGINEHub</AssemblyName>
     <RootNamespace>HIMAGINE.Hub</RootNamespace>
     <Product>HIMAGINE Hub</Product>
+    <ApplicationIcon>../../branding/himagine.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/app-icon.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.2" />

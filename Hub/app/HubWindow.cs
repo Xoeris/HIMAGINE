@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using HIMAGINE.Editor;
 using HIMAGINE.Shared;
 
@@ -16,10 +17,13 @@ public sealed class HubWindow : Window
     private readonly StackPanel _content = new() { Spacing = 18, Margin = new Thickness(32, 24) };
     private readonly Panel _overlay = new() { Background = Ui.Bg };
     private string _shown = "?";
+    private static readonly Uri LogoUri = new("avares://HIMAGINEHub/Assets/app-icon.png");
+    private readonly Bitmap _logo = new(AssetLoader.Open(LogoUri));
 
     public HubWindow()
     {
         Title = "HIMAGINE";
+        Icon = new WindowIcon(AssetLoader.Open(LogoUri));
         Width = 1040;
         Height = 700;
         MinWidth = 560;
@@ -40,7 +44,10 @@ public sealed class HubWindow : Window
         if (!force && state == _shown) return;
         _shown = state;
         _content.Children.Clear();
-        _content.Children.Add(Ui.Label("HIMAGINE", 30, Ui.Accent, bold: true));
+        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        heading.Children.Add(new Image { Source = _logo, Width = 52, Height = 52 });
+        heading.Children.Add(Ui.Label("HIMAGINE", 30, Ui.Bright, bold: true));
+        _content.Children.Add(heading);
         var start = Ui.Pill("+  New video", () => Open("--project", Library.NewId(), "--new"), primary: true);
         start.FontSize = 16;
         start.Padding = new Thickness(28, 12);
