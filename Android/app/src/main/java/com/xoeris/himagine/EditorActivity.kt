@@ -572,6 +572,7 @@ class EditorActivity : AppCompatActivity() {
             for (i in 0 until row.childCount) {
                 val v = row.getChildAt(i) as TextView
                 v.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
+                (v.compoundDrawables[0] as? TransitionIcon)?.color = v.currentTextColor
                 v.background = GradientDrawable().apply {
                     cornerRadius = 18 * d
                     setColor(if (i == chosen) gold else 0x33FFFFFF)
@@ -583,7 +584,11 @@ class EditorActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = name
                 gravity = Gravity.CENTER
-                setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
+                setPadding((14 * d).toInt(), 0, (16 * d).toInt(), 0)
+                if (i != 0) {
+                    setCompoundDrawables(TransitionIcon(i).apply { setBounds(0, 0, (18 * d).toInt(), (18 * d).toInt()) }, null, null, null)
+                    compoundDrawablePadding = (6 * d).toInt()
+                }
                 setOnClickListener { chosen = i; onPick(i); mark() }
             }, LinearLayout.LayoutParams(-2, (36 * d).toInt()).apply { marginEnd = (8 * d).toInt() })
         }

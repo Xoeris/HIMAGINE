@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import hlib.imaging.Transition
 import xime.studio.Placement
 import xime.studio.SlowMotionView
 import xime.studio.TextBitmap
@@ -340,22 +341,34 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         }
         val clip = timeline.clips.getOrNull(index)
         val previousClip = timeline.clips.getOrNull(index - 1)
-        effects.apply(mainHolder, clip?.fx?.toStudio()?.at(timeMs - start, clip.durationMs)) {
-            previousClip?.let {
+        val nextClip = timeline.clips.getOrNull(index + 1)
+        val clipPhase = clip?.fx?.toStudio()?.at(timeMs - start, clip.durationMs, previousClip?.durationMs ?: 0,
+            nextClip?.fx?.between ?: 0, nextClip?.durationMs ?: 0)
+        effects.apply(mainHolder, clipPhase) {
+            if (clipPhase?.role == Transition.ROLE_BETWEEN_NEXT) nextClip?.let {
+                StageEffects.Source(it.uri, it.sourceInMs, null, Placement.Sizing.FIT, it.transform)
+            } else previousClip?.let {
                 StageEffects.Source(it.uri, it.sourceAt(it.durationMs - 1), null, Placement.Sizing.FIT, it.transform)
             }
         }
         for (s in shown.values) {
             val l = s.layer
-            val phase = if (visible(l)) l.fx.toStudio().at(timeMs - l.startMs, l.durationMs) else null
+            val previous = timeline.layers.firstOrNull { it.id != l.id && abs(it.startMs + it.durationMs - l.startMs) <= 100 }
+            val next = timeline.layers.firstOrNull {
+                it.id != l.id && it.fx.between != 0 && abs(l.startMs + l.durationMs - it.startMs) <= 100
+            }
+            val phase = if (!visible(l)) null else l.fx.toStudio().at(timeMs - l.startMs, l.durationMs,
+                previous?.durationMs ?: 0, next?.fx?.between ?: 0, next?.durationMs ?: 0)
             effects.apply(s.holder, phase) {
-                timeline.layers.firstOrNull { it.id != l.id && abs(it.startMs + it.durationMs - l.startMs) <= 100 }?.let {
+                val ahead = phase?.role == Transition.ROLE_BETWEEN_NEXT
+                (if (ahead) next else previous)?.let {
                     when (it.kind) {
                         LayerKind.TEXT -> StageEffects.Source(null, 0, TextBitmap.render(it.text, it.color),
                             Placement.Sizing.PIXELS, it.transform)
                         LayerKind.IMAGE -> StageEffects.Source(null, 0, it.uri?.let(::picture), Placement.Sizing.FIT,
                             it.transform)
-                        LayerKind.VIDEO -> StageEffects.Source(it.uri, it.sourceInMs + it.durationMs - 1, null,
+                        LayerKind.VIDEO -> StageEffects.Source(it.uri,
+                            if (ahead) it.sourceInMs else it.sourceInMs + it.durationMs - 1, null,
                             Placement.Sizing.FIT, it.transform)
                     }
                 }

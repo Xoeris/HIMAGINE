@@ -77,10 +77,11 @@ public sealed class Compositor : IDisposable
             var index = 0;
             while (index < t.Clips.Count - 1 && t.Clips[index].Id != clip.Id) index++;
             var previous = index > 0 ? t.Clips[index - 1] : null;
-            WithEffects(canvas, clip.Fx, offset, clip.DurationMs,
+            var next = index + 1 < t.Clips.Count ? t.Clips[index + 1] : null;
+            WithEffects(canvas, clip.Fx, offset, clip.DurationMs, previous?.DurationMs ?? 0, Between(next?.Fx), next?.DurationMs ?? 0,
                 target => DrawVideo(target, 0, clip.Uri, (clip.SourceInMs + offset * (double)clip.Speed) / 1000.0, transform, clip.Smooth && clip.Speed < 1),
-                () => previous is null ? null : Frozen($"{previous.Uri}|{previous.SourceAt(previous.DurationMs - 1)}|{previous.TransformAt(previous.DurationMs - 1)}",
-                    target => DrawStill(target, previous.Uri, previous.SourceAt(previous.DurationMs - 1) / 1000.0, previous.TransformAt(previous.DurationMs - 1))));
+                () => previous is null ? null : FrozenClip(previous, previous.DurationMs - 1),
+                () => next is null ? null : FrozenClip(next, 0));
             used.Add(0);
         }
         foreach (var l in t.Layers)
@@ -89,13 +90,11 @@ public sealed class Compositor : IDisposable
             var transform = preview?.Id == l.Id ? preview.Value.Transform : l.Transform;
             if (l.Kind == LayerKind.VIDEO) used.Add(l.Id);
             var before = t.Layers.FirstOrDefault(o => o.Id != l.Id && !o.Hidden && Math.Abs(o.StartMs + o.DurationMs - l.StartMs) <= 100);
-            WithEffects(canvas, l.Fx, ms - l.StartMs, l.DurationMs,
+            var after = t.Layers.FirstOrDefault(o => o.Id != l.Id && !o.Hidden && Between(o.Fx) != 0 && Math.Abs(l.StartMs + l.DurationMs - o.StartMs) <= 100);
+            WithEffects(canvas, l.Fx, ms - l.StartMs, l.DurationMs, before?.DurationMs ?? 0, Between(after?.Fx), after?.DurationMs ?? 0,
                 target => DrawLayer(target, l, ms, transform),
-                () => before is null ? null : Frozen($"{before}", target =>
-                {
-                    if (before.Kind == LayerKind.VIDEO) DrawStill(target, before.Uri, (before.SourceInMs + before.DurationMs - 1) / 1000.0, before.Transform);
-                    else DrawLayer(target, before, ms, before.Transform);
-                }));
+                () => before is null ? null : FrozenLayer(before, before.DurationMs - 1),
+                () => after is null ? null : FrozenLayer(after, 0));
         }
         if (graded is not null)
         {
@@ -122,19 +121,39 @@ public sealed class Compositor : IDisposable
 
     // ---- transitions ------------------------------------------------------------------------------------------------
 
+    private static int Between(int[]? fx) => fx is { Length: 3 } ? fx[0] : 0;
+
     /// <summary>Draws an item, through HLIB.Imaging.Transition while one of its effects is running.</summary>
-    private void WithEffects(SKCanvas canvas, int[]? fx, long offset, long length, Action<SKCanvas> draw, Func<SKImage?> previous)
+    private void WithEffects(SKCanvas canvas, int[]? fx, long offset, long length, long previousLength, int next, long nextLength,
+        Action<SKCanvas> draw, Func<SKImage?> previous, Func<SKImage?> following)
     {
-        var phase = fx is { Length: 3 } ? Transition.At(offset, length, fx[0], fx[1], fx[2]) : default;
+        var own = fx is { Length: 3 } ? fx : new[] { 0, 0, 0 };
+        var phase = Transition.At(offset, length, own[0], previousLength, own[1], own[2], next, nextLength);
         if (phase.Role == Transition.RoleNone)
         {
             draw(canvas);
             return;
         }
         using var item = Offscreen(draw);
-        if (phase.Role == Transition.RoleOut) DrawTransition(canvas, item, null, phase.Effect, phase.Progress);
-        else DrawTransition(canvas, phase.Role == Transition.RoleBetween ? previous() : null, item, phase.Effect, phase.Progress);
+        var (from, to) = phase.Role switch
+        {
+            Transition.RoleOut => (item, null),
+            Transition.RoleBetweenNext => (item, following()),
+            Transition.RoleBetween => (previous(), item),
+            _ => ((SKImage?)null, (SKImage?)item),
+        };
+        DrawTransition(canvas, from, to, phase.Effect, phase.Progress);
     }
+
+    private SKImage FrozenClip(VideoClip clip, long offset) =>
+        Frozen($"{clip.Uri}|{clip.SourceAt(offset)}|{clip.TransformAt(offset)}",
+            target => DrawStill(target, clip.Uri, clip.SourceAt(offset) / 1000.0, clip.TransformAt(offset)));
+
+    private SKImage FrozenLayer(Layer l, long offset) => Frozen($"{l}|{offset}", target =>
+    {
+        if (l.Kind == LayerKind.VIDEO) DrawStill(target, l.Uri, (l.SourceInMs + offset) / 1000.0, l.Transform);
+        else DrawLayer(target, l, l.StartMs + offset, l.Transform);
+    });
 
     private SKImage Offscreen(Action<SKCanvas> draw)
     {
