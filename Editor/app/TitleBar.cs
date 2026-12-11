@@ -24,17 +24,13 @@ internal static class TitleBar
         window.ExtendClientAreaToDecorationsHint = true;
         window.ExtendClientAreaTitleBarHeightHint = Height;
 
-        var brand = new StackPanel
+        var brand = new Image
         {
-            Orientation = Orientation.Horizontal, Spacing = 1, VerticalAlignment = VerticalAlignment.Center,
+            Source = new Bitmap(AssetLoader.Open(new Uri($"avares://{assembly}/Assets/wordmark.png"))),
+            Height = 14, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(OperatingSystem.IsMacOS() ? 78 : 14, 0, 10, 0), IsHitTestVisible = false,
         };
-        brand.Children.Add(new Image { Source = new Bitmap(AssetLoader.Open(new Uri($"avares://{assembly}/Assets/logo-mark.png"))), Height = 15 });
-        brand.Children.Add(new TextBlock
-        {
-            Text = "IMAGINE", FontSize = 14, FontWeight = FontWeight.Black, FontStyle = FontStyle.Italic,
-            Foreground = Brush.Parse("#FFDE00"), VerticalAlignment = VerticalAlignment.Center,
-        });
+        RenderOptions.SetBitmapInterpolationMode(brand, BitmapInterpolationMode.HighQuality);
 
         var bar = new DockPanel { Height = Height };
         var captionSpace = Draggable(window, new Border { Width = CaptionButtons, IsVisible = !OperatingSystem.IsMacOS() });
