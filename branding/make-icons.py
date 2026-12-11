@@ -8,19 +8,23 @@ root = here.parent
 ns = "{http://www.w3.org/2000/svg}"
 
 
-def shapes():
-    """The logo's drawing, without its editor metadata and flat colour."""
+def shapes(colour):
+    """The logo's shapes of one colour: the H is gold, the camera is green."""
     out = []
     for e in ET.parse(here / "himagine_logo.svg").getroot().iter():
+        if e.get("fill", "").lower() != colour:
+            continue
+        rule = f' fill-rule="{e.get("fill-rule")}"' if e.get("fill-rule") else ""
         tag = e.tag.replace(ns, "")
         if tag == "path":
-            out.append(f'<path d="{e.get("d")}"/>')
+            out.append(f'<path{rule} d="{e.get("d")}"/>')
         elif tag == "polygon":
-            out.append(f'<polygon points="{e.get("points")}"/>')
+            out.append(f'<polygon{rule} points="{e.get("points")}"/>')
     return "".join(out)
 
 
-LOGO = shapes()
+GOLD = shapes("#ffde00")
+GREEN = shapes("#32f18a")
 DEFS = """<defs>
   <filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="8"/></filter>
   <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
@@ -36,13 +40,16 @@ DEFS = """<defs>
   <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="60" y1="50" x2="205" y2="200">
     <stop offset="0" stop-color="#FFF59A"/><stop offset="0.42" stop-color="#FFDE00"/><stop offset="1" stop-color="#E89E00"/>
   </linearGradient>
+  <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="130" y1="120" x2="225" y2="215">
+    <stop offset="0" stop-color="#8EFFBF"/><stop offset="0.42" stop-color="#32F18A"/><stop offset="1" stop-color="#12B864"/>
+  </linearGradient>
 </defs>"""
 
 
 def glyph(scale):
     place = f'transform="translate(128 128) scale({scale}) translate(-128 -128)"'
-    return (f'<g {place}><g fill="#FFDE00" opacity="0.30" filter="url(#blur)">{LOGO}</g>'
-            f'<g fill="url(#gold)">{LOGO}</g></g>')
+    return (f'<g {place}><g opacity="0.30" filter="url(#blur)"><g fill="#FFDE00">{GOLD}</g><g fill="#32F18A">{GREEN}</g></g>'
+            f'<g fill="url(#gold)">{GOLD}</g><g fill="url(#green)">{GREEN}</g></g>')
 
 
 def svg(body, size=256):
@@ -61,7 +68,7 @@ round_tile = svg(backdrop('<circle cx="128" cy="128" r="120"/>').format(glyph(0.
 # Android's adaptive icon: the launcher cuts the shape, and only the middle two thirds are sure to show.
 background = svg(backdrop('<rect width="256" height="256"/>').format(""))
 foreground = svg(glyph(0.68))
-monochrome = svg(f'<g transform="translate(128 128) scale(0.68) translate(-128 -128)" fill="#fff">{LOGO}</g>')
+monochrome = svg(f'<g transform="translate(128 128) scale(0.68) translate(-128 -128)" fill="#fff">{GOLD}{GREEN}</g>')
 
 
 def png(source, size, target):
