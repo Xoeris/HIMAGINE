@@ -46,8 +46,8 @@ DEFS = """<defs>
 </defs>"""
 
 
-def glyph(scale):
-    place = f'transform="translate(128 128) scale({scale}) translate(-128 -128)"'
+def glyph(scale, centre=(128, 128)):
+    place = f'transform="translate(128 128) scale({scale}) translate({-centre[0]} {-centre[1]})"'
     return (f'<g {place}><g opacity="0.30" filter="url(#blur)"><g fill="#FFDE00">{GOLD}</g><g fill="#32F18A">{GREEN}</g></g>'
             f'<g fill="url(#gold)">{GOLD}</g><g fill="url(#green)">{GREEN}</g></g>')
 
@@ -65,10 +65,12 @@ ROUNDED = '<rect x="8" y="8" width="240" height="240" rx="58"/>'
 EDGE = 'fill="none" stroke="#FFDE00" stroke-opacity="0.38" stroke-width="2.2"'
 tile = svg(backdrop(ROUNDED).format(glyph(0.92)) + f'<rect x="9.5" y="9.5" width="237" height="237" rx="56.5" {EDGE}/>')
 round_tile = svg(backdrop('<circle cx="128" cy="128" r="120"/>').format(glyph(0.82)) + f'<circle cx="128" cy="128" r="118.5" {EDGE}/>')
-# Android's adaptive icon: the launcher cuts the shape, and only the middle two thirds are sure to show.
+# Android's adaptive icon: the launcher cuts the shape out of the middle two thirds and may zoom it while animating, so the
+# logo is centred on its own outline and kept well inside the 66dp safe circle.
+ADAPTIVE, MIDDLE = 0.54, (124, 122)
 background = svg(backdrop('<rect width="256" height="256"/>').format(""))
-foreground = svg(glyph(0.68))
-monochrome = svg(f'<g transform="translate(128 128) scale(0.68) translate(-128 -128)" fill="#fff">{GOLD}{GREEN}</g>')
+foreground = svg(glyph(ADAPTIVE, MIDDLE))
+monochrome = svg(f'<g transform="translate(128 128) scale({ADAPTIVE}) translate({-MIDDLE[0]} {-MIDDLE[1]})" fill="#fff">{GOLD}{GREEN}</g>')
 
 
 def png(source, size, target):
