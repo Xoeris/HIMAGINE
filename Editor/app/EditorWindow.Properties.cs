@@ -34,11 +34,12 @@ public sealed partial class EditorWindow
         var name = clip?.Name ?? sound?.Name ?? (layer is { Kind: LayerKind.TEXT } ? layer.Text.Replace('\n', ' ') : layer?.Name);
         _propertiesTitle.Text = name is null ? "Properties: Composition" : $"Properties: {name}";
         _propertiesTitle.MaxWidth = 270;
-        if (clip is not null) { TransformSection(clip.Id); SpeedSection(clip); AudioSection(clip.Id, clip.Volume, clip.Muted); }
+        if (clip is not null) { TransformSection(clip.Id); EffectsSection(clip.Id, clip.Fx, _timeline.Clips[0].Id != clip.Id); SpeedSection(clip); AudioSection(clip.Id, clip.Volume, clip.Muted); }
         else if (layer is not null)
         {
             if (layer.Kind == LayerKind.TEXT) TextSection(layer);
             TransformSection(layer.Id);
+            EffectsSection(layer.Id, layer.Fx, _timeline.Layers.Any(o => o.Id != layer.Id && Math.Abs(o.StartMs + o.DurationMs - layer.StartMs) <= 100));
             TimingSection(layer.Id, layer.StartMs, layer.DurationMs,
                 layer.Kind == LayerKind.VIDEO ? layer.SourceDurationMs - layer.SourceInMs : long.MaxValue);
             if (layer.Kind == LayerKind.VIDEO) AudioSection(layer.Id, layer.Volume, layer.Muted);
@@ -149,6 +150,46 @@ public sealed partial class EditorWindow
     {
         if (SelectedClip is not { Keys.Count: > 0 } clip) return;
         Edit(_timeline with { Clips = _timeline.Clips.Select(c => c.Id == clip.Id ? c with { Keys = null } : c).ToList() }, clip.Id);
+    }
+
+    /// <summary>In HLIB.Imaging.Transition's order.</summary>
+    private static readonly string[] EffectNames = { "None", "Fade", "Slide", "Blur", "Zoom", "Blackhole" };
+
+    /// <summary>The menu behind a + on the timeline: the transition into the item after the cut.</summary>
+    private void ShowTransitions(long id)
+    {
+        var current = _timeline.Clips.FirstOrDefault(c => c.Id == id)?.Fx ?? _timeline.Layers.FirstOrDefault(l => l.Id == id)?.Fx;
+        var fx = current is { Length: 3 } ? current : new[] { 0, 0, 0 };
+        var menu = new MenuFlyout();
+        for (var i = 0; i < EffectNames.Length; i++)
+        {
+            var effect = i;
+            var item = new MenuItem { Header = (fx[0] == i ? "●  " : "     ") + EffectNames[i] };
+            item.Click += (_, _) => Edit(Edits.SetEffects(_timeline, id, new[] { effect, fx[1], fx[2] }), id);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(_lanes, true);
+    }
+
+    private void EffectsSection(long id, int[]? current, bool follows)
+    {
+        var fx = current is { Length: 3 } ? current : new[] { 0, 0, 0 };
+        Heading("Effects");
+        void Choice(string label, int slot)
+        {
+            var box = new ComboBox { ItemsSource = EffectNames, SelectedIndex = Math.Clamp(fx[slot], 0, 5), FontSize = 12, MinWidth = 120 };
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex < 0 || box.SelectedIndex == fx[slot]) return;
+                var next = (int[])fx.Clone();
+                next[slot] = box.SelectedIndex;
+                Edit(Edits.SetEffects(_timeline, id, next), id);
+            };
+            Field(label, box);
+        }
+        if (follows) Choice("Transition", 0);
+        Choice("In", 1);
+        Choice("Out", 2);
     }
 
     private void SpeedSection(VideoClip clip)

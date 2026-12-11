@@ -3,7 +3,17 @@ package com.xoeris.himagine
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import xime.studio.Effects
 import xime.studio.Transform
+import hlib.imaging.Transition
+
+/** The transition from the item before, and the effects at the item's start and end (HLIB.Transition ids). */
+data class Fx(val between: Int = 0, val enter: Int = 0, val exit: Int = 0) {
+    val isNone: Boolean get() = between == 0 && enter == 0 && exit == 0
+
+    fun toStudio(): Effects = if (isNone) Effects.NONE else Effects(
+        between, Transition.defaultMs(between), enter, Transition.defaultMs(enter), exit, Transition.defaultMs(exit))
+}
 
 /** Where a visual item sits: offset from the centre (fractions of the canvas), size, clockwise turn and opacity. */
 data class Xform(
@@ -31,6 +41,7 @@ data class TimelineClip(
     val speed: Float = 1f,
     /** Below normal speed, make in-between frames instead of repeating them. */
     val smooth: Boolean = true,
+    val fx: Fx = Fx(),
 ) {
     /** The source position shown [offsetMs] into the clip. */
     fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
@@ -68,6 +79,7 @@ data class Layer(
     val volume: Float = 1f,
     val muted: Boolean = false,
     val transform: Xform = Xform(),
+    val fx: Fx = Fx(),
 )
 
 /** Everything an edit can change. */
@@ -97,7 +109,7 @@ data class Project(
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("in", it.sourceInMs)
                 .put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs).put("muted", it.muted)
                 .put("volume", it.volume.toDouble()).put("transform", it.transform.toJson())
-                .put("speed", it.speed.toDouble()).put("smooth", it.smooth)
+                .put("speed", it.speed.toDouble()).put("smooth", it.smooth).put("fx", it.fx.toJson())
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
@@ -108,7 +120,7 @@ data class Project(
             JSONObject().put("id", it.id).put("kind", it.kind.name).put("name", it.name).put("start", it.startMs)
                 .put("duration", it.durationMs).put("uri", it.uri?.toString() ?: "").put("text", it.text)
                 .put("color", it.color).put("in", it.sourceInMs).put("sourceDuration", it.sourceDurationMs)
-                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("transform", it.transform.toJson())
+                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("transform", it.transform.toJson()).put("fx", it.fx.toJson())
         }))
         .toString()
 
@@ -119,7 +131,7 @@ data class Project(
                 TimelineClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("in"),
                     it.getLong("duration"), it.getLong("sourceDuration"), it.getBoolean("muted"),
                     it.getDouble("volume").toFloat(), xform(it.getJSONObject("transform")),
-                    it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true))
+                    it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true), fx(it.optJSONArray("fx")))
             }
             val audio = o.getJSONArray("audio").objects().map {
                 AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),
@@ -131,12 +143,17 @@ data class Project(
                     it.getLong("start"), it.getLong("duration"),
                     it.getString("uri").takeIf { u -> u.isNotEmpty() }?.let(Uri::parse), it.getString("text"),
                     it.getInt("color"), it.getLong("in"), it.getLong("sourceDuration"),
-                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), xform(it.getJSONObject("transform")))
+                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), xform(it.getJSONObject("transform")),
+                    fx(it.optJSONArray("fx")))
             }
             Project(o.getString("name"), o.getBoolean("saved"), o.getBoolean("portrait"), Timeline(clips, audio, layers))
         }.getOrNull()
 
         private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+        private fun Fx.toJson() = JSONArray(listOf(between, enter, exit))
+
+        private fun fx(a: JSONArray?) = if (a == null) Fx() else Fx(a.getInt(0), a.getInt(1), a.getInt(2))
 
         private fun Xform.toJson() = JSONObject().put("x", x.toDouble()).put("y", y.toDouble())
             .put("scale", scale.toDouble()).put("rotation", rotation.toDouble()).put("opacity", opacity.toDouble())

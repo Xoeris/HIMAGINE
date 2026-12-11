@@ -51,6 +51,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     var onAddClip: (() -> Unit)? = null
     var onAddAudio: (() -> Unit)? = null
     var onAddText: (() -> Unit)? = null
+    /** The + between two clips or layers was tapped: the id of the one after it. */
+    var onAddTransition: ((Long) -> Unit)? = null
     /** A layer or sound was dragged: its id, new start and new length. */
     var onItemChanged: ((Long, Long, Long) -> Unit)? = null
 
@@ -202,11 +204,39 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.drawLine(rect.centerX(), rect.centerY() - 8f * d, rect.centerX(), rect.centerY() + 8f * d, plusFg)
 
         for (i in items) drawItem(canvas, i)
+        for (j in joins()) drawJoin(canvas, j)
         drawAddLane(canvas, addAudioTop, "♪  Add audio")
         drawAddLane(canvas, addTextTop, "T  Add text")
 
         canvas.drawLine(width / 2f, rulerTop, width / 2f, height.toFloat() - 4f * d, playheadPaint)
         canvas.drawCircle(width / 2f, rulerTop + 2f * d, 4f * d, playheadPaint)
+    }
+
+    /** Where one clip or layer hands over to the next. */
+    private class Join(val id: Long, val x: Float, val y: Float, val set: Boolean)
+
+    private fun joins(): List<Join> {
+        val list = ArrayList<Join>()
+        var start = 0L
+        timeline.clips.forEachIndexed { i, c ->
+            if (i > 0) list += Join(c.id, xOf(start), videoTop + videoH / 2, c.fx.between != 0)
+            start += c.durationMs
+        }
+        for (l in timeline.layers) {
+            if (timeline.layers.none { it.id != l.id && abs(it.startMs + it.durationMs - l.startMs) <= 100 }) continue
+            val item = items.firstOrNull { it.id == l.id } ?: continue
+            list += Join(l.id, xOf(l.startMs), laneTop(item.lane) + laneH / 2, l.fx.between != 0)
+        }
+        return list
+    }
+
+    /** A small + button on the cut; gold once a transition is set. */
+    private fun drawJoin(canvas: Canvas, j: Join) {
+        val h = 12f * d
+        rect.set(j.x - h, j.y - h, j.x + h, j.y + h)
+        canvas.drawRoundRect(rect, 6f * d, 6f * d, if (j.set) selHandle else plusBg)
+        canvas.drawLine(j.x - 5f * d, j.y, j.x + 5f * d, j.y, plusFg)
+        canvas.drawLine(j.x, j.y - 5f * d, j.x, j.y + 5f * d, plusFg)
     }
 
     private fun drawRuler(canvas: Canvas) {
@@ -338,6 +368,11 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
             val endX = xOf(totalMs) + 14f * d
             val onVideo = e.y in videoTop..(videoTop + videoH)
             if (onVideo && e.x in endX..(endX + 36f * d)) { onAddClip?.invoke(); return true }
+            val reach = 18f * d
+            joins().firstOrNull { abs(e.x - it.x) <= reach && abs(e.y - it.y) <= reach }?.let {
+                onAddTransition?.invoke(it.id)
+                return true
+            }
             itemAt(e.x, e.y)?.let { selectedId = if (selectedId == it.id) null else it.id; return true }
             if (e.y in addAudioTop..(addAudioTop + laneH)) { onAddAudio?.invoke(); return true }
             if (e.y in addTextTop..(addTextTop + laneH)) { onAddText?.invoke(); return true }

@@ -42,10 +42,14 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     /** In-between frames over the main video while it plays slowed down. */
     private val slowMotion = SlowMotionView(context, mainSurface)
     private var mainSize = 0 to 0
+    /** Canvas-sized parents, so a transition can move an item anywhere on the canvas. */
+    private val mainHolder = FrameLayout(context)
+    private val effects = StageEffects(this)
 
     /** One layer on screen. */
     private inner class Shown(var layer: Layer) {
         var view: View? = null
+        val holder = FrameLayout(context)
         var contentW = 0
         var contentH = 0
         var player: MediaPlayer? = null
@@ -100,8 +104,9 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         setBackgroundColor(Color.BLACK)
         clipChildren = true
         clipToPadding = true
-        addView(mainSurface, LayoutParams(1, 1))
-        addView(slowMotion, LayoutParams(1, 1))
+        mainHolder.addView(mainSurface, LayoutParams(1, 1))
+        mainHolder.addView(slowMotion, LayoutParams(1, 1))
+        addView(mainHolder, LayoutParams(-1, -1))
         addView(outline, LayoutParams(-1, -1))
     }
 
@@ -122,7 +127,7 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         shown.keys.filter { it !in wanted }.forEach { id ->
             val old = shown.remove(id)!!
             old.release()
-            old.view?.let(::removeView)
+            removeView(old.holder)
         }
         for (layer in value.layers) {
             val current = shown[layer.id]
@@ -135,7 +140,7 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             }
         }
         // Draw order follows the list; the selection outline stays on top.
-        value.layers.forEach { shown[it.id]?.view?.bringToFront() }
+        value.layers.forEach { shown[it.id]?.holder?.bringToFront() }
         outline.bringToFront()
         place()
         setTime(timeMs, playing)
@@ -168,7 +173,8 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 }
             }
         }
-        addView(s.view, LayoutParams(1, 1))
+        s.holder.addView(s.view, LayoutParams(1, 1))
+        addView(s.holder, LayoutParams(-1, -1))
     }
 
     private fun paintText(s: Shown) {
@@ -319,7 +325,42 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             boxOf(id)?.let { apply(view, it) }
             view.alpha = if (visible(s.layer)) transformOf(id)!!.opacity else 0f
         }
+        applyEffects()
         outline.invalidate()
+    }
+
+    /** Runs the transition of whatever is on screen at this time. */
+    private fun applyEffects() {
+        var start = 0L
+        var index = -1
+        for ((i, c) in timeline.clips.withIndex()) {
+            index = i
+            if (timeMs < start + c.durationMs) break
+            if (i < timeline.clips.lastIndex) start += c.durationMs
+        }
+        val clip = timeline.clips.getOrNull(index)
+        val previousClip = timeline.clips.getOrNull(index - 1)
+        effects.apply(mainHolder, clip?.fx?.toStudio()?.at(timeMs - start, clip.durationMs)) {
+            previousClip?.let {
+                StageEffects.Source(it.uri, it.sourceAt(it.durationMs - 1), null, Placement.Sizing.FIT, it.transform)
+            }
+        }
+        for (s in shown.values) {
+            val l = s.layer
+            val phase = if (visible(l)) l.fx.toStudio().at(timeMs - l.startMs, l.durationMs) else null
+            effects.apply(s.holder, phase) {
+                timeline.layers.firstOrNull { it.id != l.id && abs(it.startMs + it.durationMs - l.startMs) <= 100 }?.let {
+                    when (it.kind) {
+                        LayerKind.TEXT -> StageEffects.Source(null, 0, TextBitmap.render(it.text, it.color),
+                            Placement.Sizing.PIXELS, it.transform)
+                        LayerKind.IMAGE -> StageEffects.Source(null, 0, it.uri?.let(::picture), Placement.Sizing.FIT,
+                            it.transform)
+                        LayerKind.VIDEO -> StageEffects.Source(it.uri, it.sourceInMs + it.durationMs - 1, null,
+                            Placement.Sizing.FIT, it.transform)
+                    }
+                }
+            }
+        }
     }
 
     /** [t] pulled by the magnet, if it is on, with guide lines drawn where it caught. */

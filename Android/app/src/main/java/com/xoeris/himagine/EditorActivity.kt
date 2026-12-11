@@ -219,6 +219,7 @@ class EditorActivity : AppCompatActivity() {
         timeline.onAddClip = { pickVideos.launch(arrayOf("video/*")) }
         timeline.onAddAudio = { addMusic() }
         timeline.onAddText = { addText() }
+        timeline.onAddTransition = { transitionDialog(it) }
         timeline.onSelectionChanged = { id -> stage.selectedId = id; buildDock() }
         timeline.onItemChanged = { id, start, length ->
             edit(state.copy(
@@ -411,7 +412,7 @@ class EditorActivity : AppCompatActivity() {
             if (!inside(offset, l.durationMs)) return
             val right = l.copy(id = nextId++, startMs = at, durationMs = l.durationMs - offset,
                 sourceInMs = if (l.kind == LayerKind.VIDEO) l.sourceInMs + offset else 0)
-            edit(state.copy(layers = state.layers.flatMap { if (it.id == l.id) listOf(l.copy(durationMs = offset), right) else listOf(it) }))
+            edit(state.copy(layers = state.layers.flatMap { if (it.id == l.id) listOf(l.copy(durationMs = offset, fx = l.fx.copy(exit = 0)), right.copy(fx = l.fx.copy(between = 0, enter = 0))) else listOf(it) }))
             timeline.selectedId = right.id
             return
         }
@@ -419,7 +420,7 @@ class EditorActivity : AppCompatActivity() {
         val c = state.clips[i]
         if (!inside(offset, c.durationMs)) return
         val right = c.copy(id = nextId++, sourceInMs = c.sourceAt(offset), durationMs = c.durationMs - offset)
-        edit(state.copy(clips = state.clips.toMutableList().apply { set(i, c.copy(durationMs = offset)); add(i + 1, right) }))
+        edit(state.copy(clips = state.clips.toMutableList().apply { set(i, c.copy(durationMs = offset, fx = c.fx.copy(exit = 0))); add(i + 1, right.copy(fx = c.fx.copy(between = 0, enter = 0))) }))
         timeline.selectedId = right.id
     }
 
@@ -512,6 +513,89 @@ class EditorActivity : AppCompatActivity() {
             // The preview above stays bright, so the change can be seen while dragging.
             .show(dim = false, onCancel = { stage.preview(id, null) })
             .behavior.isDraggable = false
+    }
+
+    /** The transition into the selected clip or layer, and how it comes in and goes out. */
+    private fun effectsDialog() {
+        val clip = selectedClip()
+        val layer = selectedLayer()
+        var fx = clip?.fx ?: layer?.fx ?: return
+        pause()
+        val follows = if (clip != null) state.clips.indexOfFirst { it.id == clip.id } > 0
+        else state.layers.any { it.id != layer!!.id && kotlin.math.abs(it.startMs + it.durationMs - layer.startMs) <= 100 }
+        val rows = ArrayList<View>()
+        fun heading(text: String) = TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(0xCCFFFFFF.toInt())
+        }
+        if (follows) {
+            rows.add(heading("Transition from the one before"))
+            rows.add(effectRow(fx.between) { fx = fx.copy(between = it) })
+        }
+        rows.add(heading(if (follows) "In (not used while a transition is set)" else "In, at the start"))
+        rows.add(effectRow(fx.enter) { fx = fx.copy(enter = it) })
+        rows.add(heading("Out, at the end"))
+        rows.add(effectRow(fx.exit) { fx = fx.copy(exit = it) })
+        Sheet(this, "Effects")
+            .content(dialogColumn(*rows.toTypedArray()))
+            .button("Cancel")
+            .button("OK", primary = true) {
+                if (clip != null) edit(state.copy(clips = state.clips.map { if (it.id == clip.id) it.copy(fx = fx) else it }))
+                else edit(state.copy(layers = state.layers.map { if (it.id == layer!!.id) it.copy(fx = fx) else it }))
+            }
+            .show()
+    }
+
+    /** Picks the transition into the clip or layer after a cut. */
+    private fun transitionDialog(id: Long) {
+        val clip = state.clips.firstOrNull { it.id == id }
+        val layer = state.layers.firstOrNull { it.id == id }
+        var fx = clip?.fx ?: layer?.fx ?: return
+        pause()
+        Sheet(this, "Transition")
+            .content(effectRow(fx.between) { fx = fx.copy(between = it) })
+            .button("Cancel")
+            .button("OK", primary = true) {
+                if (clip != null) edit(state.copy(clips = state.clips.map { if (it.id == id) it.copy(fx = fx) else it }))
+                else edit(state.copy(layers = state.layers.map { if (it.id == id) it.copy(fx = fx) else it }))
+            }
+            .show()
+    }
+
+    /** A swipeable row of effect choices. */
+    private fun effectRow(selected: Int, onPick: (Int) -> Unit): View {
+        val d = resources.displayMetrics.density
+        val row = LinearLayout(this)
+        var chosen = selected
+        fun mark() {
+            for (i in 0 until row.childCount) {
+                val v = row.getChildAt(i) as TextView
+                v.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
+                v.background = GradientDrawable().apply {
+                    cornerRadius = 18 * d
+                    setColor(if (i == chosen) gold else 0x33FFFFFF)
+                }
+            }
+        }
+        // In HLIB.Imaging.Transition's order.
+        listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole").forEachIndexed { i, name ->
+            row.addView(TextView(this).apply {
+                text = name
+                gravity = Gravity.CENTER
+                setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
+                setOnClickListener { chosen = i; onPick(i); mark() }
+            }, LinearLayout.LayoutParams(-2, (36 * d).toInt()).apply { marginEnd = (8 * d).toInt() })
+        }
+        mark()
+        row.setPadding(0, (8 * d).toInt(), 0, (12 * d).toInt())
+        return ReflectLayout(this).apply {
+            setOrientation(ReflectLayout.ORIENTATION_HORIZONTAL)
+            addView(FlowRow(this@EditorActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            }, FrameLayout.LayoutParams(-1, -2))
+        }
     }
 
     /** Speed of the selected video clip: its length on the timeline changes to match. */
@@ -767,15 +851,16 @@ class EditorActivity : AppCompatActivity() {
 
         val video = state.clips.map {
             VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(),
-                it.speed, it.smooth)
+                it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio() }
         }
         val layers = state.layers.mapNotNull { l ->
             val t = l.transform.toStudio()
-            when (l.kind) {
+            val visual = when (l.kind) {
                 LayerKind.TEXT -> VisualLayer.picture(TextBitmap.render(l.text, l.color), Placement.Sizing.PIXELS, l.startMs, l.durationMs, t)
                 LayerKind.IMAGE -> stage.picture(l.uri!!)?.let { VisualLayer.picture(it, Placement.Sizing.FIT, l.startMs, l.durationMs, t) }
                 LayerKind.VIDEO -> VisualLayer.video(l.uri!!, l.sourceInMs, l.startMs, l.durationMs, t)
             }
+            visual?.also { it.effects = l.fx.toStudio() }
         }
         val added = addedAudio()
         val tall = portrait
@@ -1077,6 +1162,7 @@ class EditorActivity : AppCompatActivity() {
         tool("Back", R.drawable.xoeris_arrow_back) { timeline.selectedId = null }
         if (layer?.kind == LayerKind.TEXT) tool("Edit text", R.drawable.ic_text) { editText() }
         if (sound == null) tool("Transform", xime.R.drawable.xoeris_fullscreen) { transformPanel() }
+        if (sound == null) tool("Effects", R.drawable.ic_layers) { effectsDialog() }
         tool("Split", R.drawable.ic_split) { splitAtPlayhead() }
         tool("Delete", R.drawable.xoeris_delete) { deleteSelected() }
         tool("Duplicate", R.drawable.xoeris_content_copy) { duplicateSelected() }

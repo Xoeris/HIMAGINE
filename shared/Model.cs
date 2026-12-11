@@ -16,7 +16,7 @@ public sealed record VideoClip(
     [property: JsonPropertyName("duration")] long DurationMs,
     [property: JsonPropertyName("sourceDuration")] long SourceDurationMs,
     bool Muted = false, float Volume = 1, Xform? Transform = null,
-    float Speed = 1, bool Smooth = true, IReadOnlyList<ScaleKey>? Keys = null)
+    float Speed = 1, bool Smooth = true, IReadOnlyList<ScaleKey>? Keys = null, int[]? Fx = null)
 {
     public Xform Transform { get; init; } = Transform ?? new Xform();
 
@@ -56,7 +56,7 @@ public sealed record Layer(
     string Uri = "", string Text = "", int Color = -1,
     [property: JsonPropertyName("in")] long SourceInMs = 0,
     [property: JsonPropertyName("sourceDuration")] long SourceDurationMs = 0,
-    float Volume = 1, bool Muted = false, Xform? Transform = null, bool Hidden = false)
+    float Volume = 1, bool Muted = false, Xform? Transform = null, bool Hidden = false, int[]? Fx = null)
 {
     public Xform Transform { get; init; } = Transform ?? new Xform();
 }

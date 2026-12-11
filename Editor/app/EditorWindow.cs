@@ -64,6 +64,7 @@ public sealed partial class EditorWindow : Window
         _lanes.EyeClicked += id => Edit(Edits.ToggleHidden(_timeline, id), _selected);
         _lanes.SpeakerClicked += ToggleRowMute;
         _lanes.Selected += Select;
+        _lanes.TransitionClicked += ShowTransitions;
         _lanes.Seeked += ms => { Pause(); Seek(ms); };
         _lanes.Retimed += (id, start, length) => Edit(Edits.Retime(_timeline, id, start, length), id);
         _renderer.Rendered += (pixels, w, h) => Dispatcher.UIThread.Post(() => _stage.SetFrame(pixels, w, h));
