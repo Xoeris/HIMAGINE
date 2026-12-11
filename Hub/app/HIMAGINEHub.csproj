@@ -36,4 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\HIMAGINE.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\ui\GlassBlur.cs" Link="GlassBlur.cs" />
+  </ItemGroup>
 </Project>

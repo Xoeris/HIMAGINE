@@ -56,6 +56,7 @@ internal sealed class Sheet
         };
         _layer.Children.Add(shade);
         _layer.Children.Add(card);
+        _layer.Classes.Add("glass-layer");
         _host.Children.Add(_layer);
         Current = this;
         return this;
