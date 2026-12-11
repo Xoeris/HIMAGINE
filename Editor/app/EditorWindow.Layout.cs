@@ -9,7 +9,7 @@ using HIMAGINE.Shared;
 namespace HIMAGINE.Editor;
 
 /// <summary>
-/// The window's arrangement, after EffectCraft: the menu in the title bar and the tools under it; the Project panel, the composition viewer and
+/// The window's arrangement, after EffectCraft: the menu in the title bar; HENGINE's narrow tool sidebar down the left; the Project panel, the composition viewer and
 /// the Preview and Properties panels across the middle; the timeline along the bottom. The splitters resize them.
 /// </summary>
 public sealed partial class EditorWindow
@@ -25,25 +25,21 @@ public sealed partial class EditorWindow
     private readonly TextBlock _zoomLabel = Ui.Label("", 11, Ui.Muted);
     private readonly TextBlock _sizeLabel = Ui.Label("", 11, Ui.Muted);
     private readonly SvgIcon _playIcon = new() { Icon = "play", Width = 18, Height = 18, Foreground = Ui.Bright };
-    private readonly CheckBox _snapping = new() { Content = "Snapping", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly CheckBox _loop = new() { Content = "Loop", FontSize = 12 };
     private readonly Slider _timeZoom = new() { Minimum = 8, Maximum = 300, Value = 90, Width = 180 };
     private readonly Dictionary<StageView.ToolKind, Button> _toolButtons = new();
-    private Button _recordButton = null!;
+    private Button _recordButton = null!, _snapButton = null!;
     private Grid _middle = null!;
     private Control _projectPanel = null!, _rightColumn = null!;
 
     private void BuildLayout()
     {
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,4,300") };
+        var root = new Grid { RowDefinitions = new RowDefinitions("*,4,300") };
         void Place(Control control, int row)
         {
             Grid.SetRow(control, row);
             root.Children.Add(control);
         }
-        Place(TitleBar.Build(this, "HIMAGINE", BuildMenu()), 0);
-        Place(BuildToolbar(), 1);
-
         _middle = new Grid { ColumnDefinitions = new ColumnDefinitions("290,4,*,4,310") };
         _projectPanel = BuildProjectPanel();
         _rightColumn = BuildRightColumn();
@@ -55,16 +51,23 @@ public sealed partial class EditorWindow
         Grid.SetColumn(left, 1);
         Grid.SetColumn(right, 3);
         foreach (var c in new[] { _projectPanel, left, viewer, right, _rightColumn }) _middle.Children.Add(c);
-        Place(_middle, 2);
-        Place(new GridSplitter { ResizeDirection = GridResizeDirection.Rows, Background = Ui.Bg, MinHeight = 4 }, 3);
-        Place(BuildTimelinePanel(), 4);
+        Place(_middle, 0);
+        Place(new GridSplitter { ResizeDirection = GridResizeDirection.Rows, Background = Ui.Bg, MinHeight = 4 }, 1);
+        Place(BuildTimelinePanel(), 2);
 
         _overlay.Background = Ui.Bg;
-        _overlay.Children.Add(root);
+        var page = new DockPanel();
+        var titleBar = TitleBar.Build(this, "HIMAGINE", BuildMenu(), BuildActions());
+        DockPanel.SetDock(titleBar, Dock.Top);
+        page.Children.Add(titleBar);
+        var sidebar = BuildSidebar();
+        DockPanel.SetDock(sidebar, Dock.Left);
+        page.Children.Add(sidebar);
+        page.Children.Add(root);
+        _overlay.Children.Add(page);
         Content = _overlay;
         _stage.Snapping = !File.Exists(NoSnapFile);
-        _snapping.IsChecked = _stage.Snapping;
-        _snapping.IsCheckedChanged += (_, _) => SetSnapping(_snapping.IsChecked == true);
+        Light(_snapButton, _stage.Snapping);
         SetTool(StageView.ToolKind.Select);
     }
 
@@ -124,7 +127,7 @@ public sealed partial class EditorWindow
                 Item("Zoom timeline in", () => _lanes.PixelsPerSecond *= 1.5),
                 Item("Zoom timeline out", () => _lanes.PixelsPerSecond /= 1.5),
                 new Separator(),
-                Item("Snapping magnet", () => _snapping.IsChecked = !_stage.Snapping)),
+                Item("Snapping magnet", () => SetSnapping(!_stage.Snapping))),
             Menu_("Window",
                 Item("Show or hide Project panel", () => TogglePanel(_projectPanel, 0, 290)),
                 Item("Show or hide Preview and Properties", () => TogglePanel(_rightColumn, 4, 310))),
@@ -145,16 +148,39 @@ public sealed partial class EditorWindow
         .Button("Close", primary: true)
         .Show();
 
-    private static Control Divider() => new Border { Width = 1, Height = 18, Background = Ui.Line, Margin = new Thickness(6, 0) };
+    private static readonly IBrush Gold = Brush.Parse("#FFC94A");
+    private static readonly IBrush GoldWash = Brush.Parse("#2E2714");
 
-    private Control BuildToolbar()
+    private static Control Divider() => new Border { Width = 18, Height = 1, Background = Ui.Line, Margin = new Thickness(0, 6) };
+
+    private static Button SideButton(string icon, string tip, Action click)
     {
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        tools.Children.Add(Ui.IconButton("home", "Home", OpenHome));
-        tools.Children.Add(Divider());
+        var b = Ui.IconButton(icon, tip, click);
+        b.Width = b.Height = 32;
+        b.Padding = new Thickness(0);
+        b.HorizontalContentAlignment = HorizontalAlignment.Center;
+        b.VerticalContentAlignment = VerticalAlignment.Center;
+        b.BorderThickness = new Thickness(2, 0, 0, 0);
+        b.BorderBrush = Brushes.Transparent;
+        ToolTip.SetPlacement(b, PlacementMode.Right);
+        return b;
+    }
+
+    /// <summary>A sidebar button that is switched on: gold, with a bar on its outer edge.</summary>
+    private static void Light(Button b, bool on)
+    {
+        b.Background = on ? GoldWash : Brushes.Transparent;
+        b.BorderBrush = on ? Gold : Brushes.Transparent;
+        ((SvgIcon)b.Content!).Foreground = on ? Gold : Ui.Text;
+    }
+
+    /// <summary>The narrow tool column down the left edge, as in HENGINE.</summary>
+    private Control BuildSidebar()
+    {
+        var tools = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
         void Mode(StageView.ToolKind kind, string icon, string tip)
         {
-            var b = Ui.IconButton(icon, tip, () => SetTool(kind));
+            var b = SideButton(icon, tip, () => SetTool(kind));
             _toolButtons[kind] = b;
             tools.Children.Add(b);
         }
@@ -163,31 +189,47 @@ public sealed partial class EditorWindow
         Mode(StageView.ToolKind.Zoom, "search", "Zoom tool (Z)");
         Mode(StageView.ToolKind.Rotate, "rotate", "Rotate tool (W)");
         tools.Children.Add(Divider());
-        tools.Children.Add(Ui.IconButton("text", "New text (Ctrl+T)", AddText));
-        tools.Children.Add(Ui.IconButton("layers", "New overlay", async () => await PickOverlay()));
-        tools.Children.Add(Ui.IconButton("film", "Add video", async () => await PickVideos()));
-        tools.Children.Add(Ui.IconButton("music", "Add music", async () => await PickMusic()));
-        _recordButton = Ui.IconButton("mic", "Record voiceover", ToggleRecording);
+        tools.Children.Add(SideButton("text", "New text (Ctrl+T)", AddText));
+        tools.Children.Add(SideButton("layers", "New overlay", async () => await PickOverlay()));
+        tools.Children.Add(SideButton("film", "Add video", async () => await PickVideos()));
+        tools.Children.Add(SideButton("music", "Add music", async () => await PickMusic()));
+        _recordButton = SideButton("mic", "Record voiceover", ToggleRecording);
         tools.Children.Add(_recordButton);
-        tools.Children.Add(Ui.IconButton("scissors", "Split at playhead (S)", Split));
+        tools.Children.Add(SideButton("scissors", "Split at playhead (S)", Split));
         tools.Children.Add(Divider());
-        tools.Children.Add(_snapping);
+        _snapButton = SideButton("magnet", "Snapping magnet", () => SetSnapping(!_stage.Snapping));
+        tools.Children.Add(_snapButton);
 
-        var bar = new DockPanel { Margin = new Thickness(8, 4) };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var bar = new DockPanel { Margin = new Thickness(0, 6) };
+        var home = SideButton("home", "Home", OpenHome);
+        DockPanel.SetDock(home, Dock.Bottom);
+        bar.Children.Add(home);
+        bar.Children.Add(new ScrollViewer { Content = tools, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden });
+        return new Border
+        {
+            Child = bar, Width = 40, Background = Brush.Parse("#181818"), BorderBrush = Ui.Bg,
+            BorderThickness = new Thickness(0, 0, 4, 0),
+        };
+    }
+
+    /// <summary>Save and Export, at the right of the title bar.</summary>
+    private Control BuildActions()
+    {
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        _message.Margin = new Thickness(0, 0, 4, 0);
         actions.Children.Add(_message);
-        actions.Children.Add(Ui.Pill("Save", AskSave));
-        actions.Children.Add(Ui.Pill("Export", async () => await AskExport(), primary: true));
-        DockPanel.SetDock(actions, Dock.Right);
-        bar.Children.Add(actions);
-        bar.Children.Add(tools);
-        return new Border { Child = bar, Background = Ui.Header, BorderBrush = Ui.Bg, BorderThickness = new Thickness(0, 0, 0, 4) };
+        foreach (var pill in new[] { Ui.Pill("Save", AskSave), Ui.Pill("Export", async () => await AskExport(), primary: true) })
+        {
+            pill.Padding = new Thickness(12, 3);
+            actions.Children.Add(pill);
+        }
+        return actions;
     }
 
     private void SetTool(StageView.ToolKind kind)
     {
         _stage.Tool = kind;
-        foreach (var (k, b) in _toolButtons) b.Background = k == kind ? Ui.Accent : Brushes.Transparent;
+        foreach (var (k, b) in _toolButtons) Light(b, k == kind);
     }
 
     private Control BuildViewer()

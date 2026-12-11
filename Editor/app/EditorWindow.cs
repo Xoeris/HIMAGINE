@@ -198,6 +198,7 @@ public sealed partial class EditorWindow : Window
     private void SetSnapping(bool on)
     {
         _stage.Snapping = on;
+        Light(_snapButton, on);
         Directory.CreateDirectory(_library.Root);
         if (on) File.Delete(NoSnapFile); else File.WriteAllText(NoSnapFile, "");
         Say(on ? "Snapping on" : "Snapping off");
