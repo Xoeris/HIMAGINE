@@ -8,6 +8,8 @@
     <AssemblyName>HIMAGINE</AssemblyName>
     <RootNamespace>HIMAGINE.Editor</RootNamespace>
     <Product>HIMAGINE Studio</Product>
+    <!-- Drawing our own title bar on Linux is still marked experimental in Avalonia. -->
+    <NoWarn>$(NoWarn);AVALONIA_X11_CSD</NoWarn>
     <ApplicationIcon>../../branding/himagine.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -21,6 +23,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/Icons/*.svg" />
     <AvaloniaResource Include="Assets/app-icon.png" />
+    <AvaloniaResource Include="Assets/logo-mark.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -28,7 +28,12 @@ public sealed class HubWindow : Window
         Height = 700;
         MinWidth = 560;
         MinHeight = 420;
-        _overlay.Children.Add(new ScrollViewer { Content = _content });
+        var page = new DockPanel();
+        var bar = TitleBar.Build(this, "HIMAGINEHub");
+        DockPanel.SetDock(bar, Dock.Top);
+        page.Children.Add(bar);
+        page.Children.Add(new ScrollViewer { Content = _content });
+        _overlay.Children.Add(page);
         Content = _overlay;
         // Coming back from the editor shows what it saved.
         Activated += (_, _) => Reload();

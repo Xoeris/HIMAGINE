@@ -4,14 +4,12 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using HIMAGINE.Shared;
 
 namespace HIMAGINE.Editor;
 
 /// <summary>
-/// The window's arrangement, after EffectCraft: menus and tools on top; the Project panel, the composition viewer and
+/// The window's arrangement, after EffectCraft: the menu in the title bar and the tools under it; the Project panel, the composition viewer and
 /// the Preview and Properties panels across the middle; the timeline along the bottom. The splitters resize them.
 /// </summary>
 public sealed partial class EditorWindow
@@ -43,7 +41,7 @@ public sealed partial class EditorWindow
             Grid.SetRow(control, row);
             root.Children.Add(control);
         }
-        Place(BuildMenu(), 0);
+        Place(TitleBar.Build(this, "HIMAGINE", BuildMenu()), 0);
         Place(BuildToolbar(), 1);
 
         _middle = new Grid { ColumnDefinitions = new ColumnDefinitions("290,4,*,4,310") };
@@ -82,7 +80,7 @@ public sealed partial class EditorWindow
 
     private Control BuildMenu() => new Menu
     {
-        Background = Ui.Header,
+        Background = Brushes.Transparent,
         ItemsSource = new[]
         {
             Menu_("File",
@@ -152,11 +150,6 @@ public sealed partial class EditorWindow
     private Control BuildToolbar()
     {
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        tools.Children.Add(new Image
-        {
-            Source = new Bitmap(AssetLoader.Open(new Uri("avares://HIMAGINE/Assets/app-icon.png"))),
-            Width = 26, Height = 26, Margin = new Thickness(0, 0, 6, 0),
-        });
         tools.Children.Add(Ui.IconButton("home", "Home", OpenHome));
         tools.Children.Add(Divider());
         void Mode(StageView.ToolKind kind, string icon, string tip)

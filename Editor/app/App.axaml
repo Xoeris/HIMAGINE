@@ -11,5 +11,6 @@
     <Style Selector=":is(Control)">
       <Setter Property="FocusAdorner" Value="{x:Null}"/>
     </Style>
+    <StyleInclude Source="avares://HIMAGINE/Chrome.axaml" />
   </Application.Styles>
 </Application>
