@@ -18,7 +18,7 @@ internal static class TitleBar
     public const double Height = 37.5;
     private const double CaptionButtons = 138;
 
-    public static Control Build(Window window, string assembly, Control? menu = null)
+    public static Control Build(Window window, string assembly, Control? menu = null, Control? actions = null)
     {
         window.WindowDecorations = WindowDecorations.Full;
         window.ExtendClientAreaToDecorationsHint = true;
@@ -36,6 +36,11 @@ internal static class TitleBar
         var captionSpace = Draggable(window, new Border { Width = CaptionButtons, IsVisible = !OperatingSystem.IsMacOS() });
         DockPanel.SetDock(captionSpace, Dock.Right);
         bar.Children.Add(captionSpace);
+        if (actions is not null)
+        {
+            DockPanel.SetDock(actions, Dock.Right);
+            bar.Children.Add(actions);
+        }
         DockPanel.SetDock(brand, Dock.Left);
         bar.Children.Add(brand);
         if (menu is not null)

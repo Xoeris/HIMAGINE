@@ -26,7 +26,7 @@ redistribute it or reuse it in another product. See [License](#license).
 
 The window follows the layout of motion graphics editors such as EffectCraft:
 
-- **Menus** in the title bar, in HENGINE's style, and **tools** under it: selection (V), hand (H), zoom (Z) and rotate (W) tools, new text, overlay, video,
+- **Menus** in the title bar, in HENGINE's style, with Save and Export at its right, and a narrow **tool sidebar** down the left like HENGINE's: selection (V), hand (H), zoom (Z) and rotate (W) tools, new text, overlay, video,
   music, voiceover, split, and the snapping switch.
 - **Project** on the left lists the files and titles in the composition.
 - **Composition** in the middle is the picture. Drag an item to move it, drag a red handle to resize it.
