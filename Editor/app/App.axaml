@@ -3,7 +3,11 @@
              x:Class="HIMAGINE.Editor.App"
              RequestedThemeVariant="Dark">
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme DensityStyle="Compact">
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#2D8CEB" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <Style Selector=":is(Control)">
       <Setter Property="FocusAdorner" Value="{x:Null}"/>
     </Style>

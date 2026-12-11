@@ -1,32 +1,24 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace HIMAGINE.Hub;
 
 public static class EditorLauncher
 {
-    public static bool Launch(string? projectName = null, int width = 1920, int height = 1080, double fps = 60)
+    /// <summary>Starts the editor: the one installed beside the Hub, or the one built in the source tree.</summary>
+    public static bool Launch(params string[] args)
     {
-        var baseDir = AppContext.BaseDirectory;
-        var root = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", ".."));
-        var editorProj = Path.Combine(root, "Editor", "app", "HIMAGINE.csproj");
-        var editorBin = Path.Combine(root, "Editor", "app", "bin", "Debug", "net8.0", "HIMAGINE");
-        if (OperatingSystem.IsWindows()) editorBin += ".exe";
-
-        var args = $"--name \"{projectName ?? "Untitled Project"}\" --width {width} --height {height} --fps {fps}";
-        try
+        var name = OperatingSystem.IsWindows() ? "HIMAGINE.exe" : "HIMAGINE";
+        var here = AppContext.BaseDirectory;
+        var candidates = new[]
         {
-            if (File.Exists(editorBin))
-            {
-                Process.Start(new ProcessStartInfo(editorBin, args) { UseShellExecute = false });
-                return true;
-            }
-            if (File.Exists(editorProj))
-            {
-                Process.Start(new ProcessStartInfo("dotnet", $"run --project \"{editorProj}\" -- {args}") { UseShellExecute = false });
-                return true;
-            }
-        }
-        catch { }
-        return false;
+            Path.Combine(here, name),
+            Path.GetFullPath(Path.Combine(here, "..", "..", "..", "..", "..", "..", "Editor", "app", "bin", "Debug", "net8.0", name)),
+        };
+        if (candidates.FirstOrDefault(File.Exists) is not { } editor) return false;
+        var start = new ProcessStartInfo(editor) { UseShellExecute = false };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        try { return Process.Start(start) is not null; }
+        catch (Win32Exception) { return false; }
     }
 }

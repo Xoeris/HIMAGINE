@@ -13,13 +13,4 @@
   <ItemGroup>
     <ProjectReference Include="..\shared\HIMAGINE.Shared.csproj" />
   </ItemGroup>
-  <!-- The composition renders through the locally built HLIB.Imaging native library. -->
-  <ItemGroup>
-    <_HlibNatives Include="..\..\..\..\libraries\open-source\HLIB\build\libhlib_c.so;..\..\..\..\libraries\open-source\HLIB\build\libhlib_imaging_c.so"
-                  Condition="Exists('..\..\..\..\libraries\open-source\HLIB\build\libhlib_imaging_c.so')" />
-    <Content Include="@(_HlibNatives)">
-      <Link>%(_HlibNatives.Filename)%(_HlibNatives.Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
 </Project>

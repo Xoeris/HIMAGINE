@@ -1,20 +1,23 @@
 using System.Diagnostics;
-using System.Globalization;
 using HIMAGINE.Shared;
+using SkiaSharp;
 using Xunit;
 
 namespace HIMAGINE.Tests;
 
-/// <summary>Generated media shared by the tests: a 3 s 320x240 red clip with a 440 Hz tone and a 2 s 220 Hz tone.</summary>
+/// <summary>Generated media: a 3 s red clip with a 440 Hz tone, a 2 s clip of a box moving right, and a 2 s tone.</summary>
 public sealed class MediaFixture : IDisposable
 {
     public string Dir { get; } = Directory.CreateTempSubdirectory("himagine-tests-").FullName;
-    public string RedClip => Path.Combine(Dir, "red.mp4");
+    public string Red => Path.Combine(Dir, "red.mp4");
+    public string Box => Path.Combine(Dir, "box.mp4");
     public string Tone => Path.Combine(Dir, "tone.wav");
 
     public MediaFixture()
     {
-        Ffmpeg("-f", "lavfi", "-i", "color=c=red:size=320x240:rate=30", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "3", "-shortest", "-pix_fmt", "yuv420p", RedClip);
+        Ffmpeg("-f", "lavfi", "-i", "color=c=red:size=640x360:rate=30", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "3", "-shortest", "-pix_fmt", "yuv420p", Red);
+        Ffmpeg("-f", "lavfi", "-i", "color=c=0x202020:size=640x360:rate=30:d=2", "-f", "lavfi", "-i", "testsrc2=size=96x96:rate=30:d=2",
+            "-filter_complex", "[1]select=eq(n\\,0),loop=loop=-1:size=1,setpts=N/30/TB[b];[0][b]overlay=x='40+t*220':y=130:shortest=1", "-t", "2", "-pix_fmt", "yuv420p", Box);
         Ffmpeg("-f", "lavfi", "-i", "sine=frequency=220", "-t", "2", Tone);
     }
 
@@ -28,23 +31,15 @@ public sealed class MediaFixture : IDisposable
         if (p.ExitCode != 0) throw new InvalidOperationException(err);
     }
 
-    public static Dictionary<string, string> Probe(string path)
+    public VideoClip Clip(long id, string path)
     {
-        var psi = new ProcessStartInfo("ffprobe") { UseShellExecute = false, RedirectStandardOutput = true };
-        foreach (var a in new[] { "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height", "-of", "default=noprint_wrappers=1", path })
-            psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var result = new Dictionary<string, string>();
-        foreach (var line in p.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var kv = line.Split('=', 2);
-            if (kv.Length == 2) result[kv[0] + (result.ContainsKey(kv[0]) ? "2" : "")] = kv[1].Trim();
-        }
-        p.WaitForExit();
-        return result;
+        var i = Media.Probe(path)!;
+        return new VideoClip(id, path, Path.GetFileName(path), 0, i.DurationMs, i.DurationMs);
     }
 
-    public void Dispose() { try { Directory.Delete(Dir, true); } catch { } }
+    public Timeline Main(params VideoClip[] clips) => Timeline.Empty with { Clips = clips };
+
+    public void Dispose() => Directory.Delete(Dir, true);
 }
 
 public sealed class MediaTests : IClassFixture<MediaFixture>
@@ -52,95 +47,140 @@ public sealed class MediaTests : IClassFixture<MediaFixture>
     private readonly MediaFixture _m;
     public MediaTests(MediaFixture m) => _m = m;
 
-    [Fact]
-    public void ProbeReadsDurationAndStreams()
+    private static SKBitmap Frame(Timeline t, long ms)
     {
-        var v = MediaDecoder.Probe(_m.RedClip)!;
-        Assert.True(v.HasVideo && v.HasAudio);
-        Assert.Equal(320, v.Width);
-        Assert.InRange(v.DurationSec, 2.9, 3.1);
-        var a = MediaDecoder.Probe(_m.Tone)!;
-        Assert.False(a.HasVideo);
-        Assert.InRange(a.DurationSec, 1.9, 2.1);
-        Assert.Null(MediaDecoder.Probe(Path.Combine(_m.Dir, "missing.mp4")));
+        using var compositor = new Compositor(640, 360);
+        var bitmap = new SKBitmap(640, 360);
+        using var canvas = new SKCanvas(bitmap);
+        compositor.Render(canvas, t, ms);
+        return bitmap;
     }
 
     [Fact]
-    public void DecodesRedFrameLetterboxed()
+    public void ProbeReadsSizeLengthAndStreams()
     {
-        var f = MediaDecoder.DecodeFrame(_m.RedClip, 1.0, 160, 90)!;
-        Assert.Equal(160 * 90 * 4, f.Length);
-        var c = (45 * 160 + 80) * 4; // centre: red picture
-        Assert.True(f[c] > 200 && f[c + 1] < 60 && f[c + 2] < 60);
-        Assert.True(f[(45 * 160 + 2) * 4] < 30); // 4:3 into 16:9 pads the sides with black
-        Assert.True(MediaDecoder.TryGetCachedFrame(_m.RedClip, 1.0, 160, 90, out _));
+        var info = Media.Probe(_m.Red)!;
+        Assert.True(info.HasVideo && info.HasAudio && !info.IsStill);
+        Assert.Equal((640, 360), (info.Width, info.Height));
+        Assert.InRange(info.DurationMs, 2900, 3100);
+        Assert.False(Media.Probe(_m.Tone)!.HasVideo);
     }
 
     [Fact]
-    public void AudioPeaksFollowTheSignal()
+    public void MainClipTransformAndTextAreComposited()
     {
-        var peaks = MediaDecoder.AudioPeaks(_m.Tone, 8)!;
-        Assert.Equal(8, peaks.Length);
-        Assert.All(peaks, p => Assert.InRange(p, 0.08, 0.2)); // ffmpeg's sine source is 1/8 full scale
+        var clip = _m.Clip(1, _m.Red) with { Transform = new Xform(Scale: 0.5f) };
+        using (var plain = Frame(_m.Main(clip), 1000))
+        {
+            Assert.True(plain.GetPixel(320, 180).Red > 200);
+            Assert.True(plain.GetPixel(20, 20).Red < 20);
+        }
+        var text = new Layer(2, LayerKind.TEXT, "Text", 500, 1000, Text: "WWWW", Color: unchecked((int)0xFF00FF00), Transform: new Xform(Y: -0.35f, Scale: 1.5f));
+        var t = _m.Main(clip) with { Layers = new[] { text } };
+        int Green(SKBitmap b) => b.Pixels.Count(p => p.Green > 200 && p.Red < 80);
+        using var during = Frame(t, 1000);
+        using var after = Frame(t, 2000);
+        Assert.True(Green(during) > 100);
+        Assert.Equal(0, Green(after));
     }
 
     [Fact]
-    public void SplitKeepsTheSourceOffset()
+    public void SlowMotionMakesNewInBetweenFrames()
     {
-        using var s = new CompositionSession(640, 360, 30, seedDemo: false);
-        s.ImportMedia(_m.RedClip);
-        Assert.True(s.SplitAt(1.25));
-        var right = s.Clips.Single(c => c.StartSec > 1);
-        Assert.Equal(1.25, right.SourceInSec, 3);
-        Assert.Equal(2.5, s.ActiveMediaAt(2.5)!.Value.SourceSec, 3); // 2.5 on the timeline is 2.5 s into the source
+        Assert.True(SlowMotion.IsAvailable);
+        var clip = _m.Clip(1, _m.Box) with { Speed = 0.25f, DurationMs = 8000 };
+        // The left edge of the box: the first column that differs from the grey background on the box's middle row.
+        int Edge(SKBitmap b) => Enumerable.Range(0, 640).First(x => { var p = b.GetPixel(x, 178); return Math.Abs(p.Red - 32) + Math.Abs(p.Green - 32) + Math.Abs(p.Blue - 32) > 60; });
+        List<byte[]> Render(bool smooth)
+        {
+            using var compositor = new Compositor(640, 360);
+            using var bitmap = new SKBitmap(640, 360);
+            using var canvas = new SKCanvas(bitmap);
+            var frames = new List<byte[]>();
+            // Four output frames per source frame.
+            for (var i = 0; i < 12; i++)
+            {
+                compositor.Render(canvas, _m.Main(clip with { Smooth = smooth }), 2000 + i * 1000 / 30);
+                canvas.Flush();
+                frames.Add(bitmap.Bytes);
+            }
+            return frames;
+        }
+        int Distinct(List<byte[]> f) => f.Zip(f.Skip(1)).Count(p => !p.First.AsSpan().SequenceEqual(p.Second));
+        Assert.InRange(Distinct(Render(false)), 1, 4);
+        Assert.True(Distinct(Render(true)) >= 9);
+        using var early = Frame(_m.Main(clip), 2000);
+        using var later = Frame(_m.Main(clip), 4000);
+        Assert.True(Edge(later) > Edge(early) + 60);
     }
 
     [Fact]
-    public async Task ExportWritesH264AndAacWithTheTimelineLength()
+    public void EditsSplitSpeedAndUndoableValues()
     {
-        using var s = new CompositionSession(640, 360, 30, seedDemo: false);
-        s.ImportMedia(_m.RedClip);   // video 0..3 s
-        s.ImportMedia(_m.Tone);      // audio track 0..2 s
-        var output = Path.Combine(_m.Dir, "out.mp4");
-        double last = 0;
-        await VideoExporter.ExportAsync(s, output, new ExportOptions(320, 180, 15), new Progress<double>(p => last = p));
+        var t = _m.Main(_m.Clip(1, _m.Red));
+        var split = Edits.Split(t, null, 1000)!.Value;
+        Assert.Equal(new long[] { 1000, t.TotalMs - 1000 }, split.Timeline.Clips.Select(c => c.DurationMs));
+        Assert.Equal(1000, split.Timeline.Clips[1].SourceInMs);
+        Assert.Null(Edits.Split(t, null, 20));
 
-        var info = MediaFixture.Probe(output);
-        Assert.Equal("h264", info["codec_name"]);
-        Assert.Equal("aac", info["codec_name2"]);
-        Assert.InRange(double.Parse(info["duration"], CultureInfo.InvariantCulture), 2.8, 3.3);
+        var slow = Edits.SetSpeed(t, 1, 0.5f, true);
+        Assert.Equal(t.TotalMs * 2, slow.TotalMs);
+        Assert.Equal(500, slow.Clips[0].SourceAt(1000));
+        // Splitting a slowed clip cuts the source where the picture is.
+        Assert.Equal(1000, Edits.Split(slow, null, 2000)!.Value.Timeline.Clips[1].SourceInMs);
 
-        // The exported picture is the imported red clip, not a placeholder block.
-        var frame = MediaDecoder.DecodeFrame(output, 1.5, 32, 18)!;
-        var c = (9 * 32 + 16) * 4;
-        Assert.True(frame[c] > 180 && frame[c + 1] < 80, $"centre pixel {frame[c]},{frame[c + 1]},{frame[c + 2]}");
+        var copy = Edits.Duplicate(t, 1)!.Value;
+        Assert.Equal(2, copy.Timeline.Clips.Count);
+        Assert.Empty(Edits.Delete(t, 1).Clips);
     }
 
     [Fact]
-    public async Task MutedExportHasNoAudio()
+    public void ProjectsRoundTripAndReadAndroidJson()
     {
-        using var s = new CompositionSession(640, 360, 30, seedDemo: false);
-        s.ImportMedia(_m.RedClip);
-        s.SetAudioMuted(true);
-        var output = Path.Combine(_m.Dir, "muted.mp4");
-        await VideoExporter.ExportAsync(s, output, new ExportOptions(320, 180, 15));
-        Assert.False(MediaFixture.Probe(output).ContainsKey("codec_name2"));
+        var library = new Library(Path.Combine(_m.Dir, "projects"));
+        var t = _m.Main(_m.Clip(1, _m.Red) with { Speed = 2, Transform = new Xform(0.1f, 0.2f, 1.5f, 45, 0.5f) }) with
+        {
+            Layers = new[] { new Layer(2, LayerKind.TEXT, "Text", 0, 1000, Text: "Hi") },
+            Audio = new[] { new AudioClip(3, _m.Tone, "tone", 0, 0, 2000, 2000, Voice: true) },
+        };
+        library.Save("a", Project.From("Mine", true, false, t));
+        var back = library.Load("a")!;
+        Assert.Equal(t.Clips[0], back.Clips[0]);
+        Assert.Equal(t.Layers[0], back.Layers[0]);
+        Assert.Equal(t.Audio[0], back.Audio[0]);
+        Assert.Single(library.List());
+
+        var android = """{"version":1,"name":"n","saved":false,"portrait":true,"clips":[{"id":1,"uri":"content://x","name":"v","in":0,"duration":5,"sourceDuration":5,"muted":false,"volume":1,"transform":{"x":0,"y":0,"scale":1,"rotation":0,"opacity":1},"speed":0.5,"smooth":true}],"audio":[],"layers":[]}""";
+        Assert.Equal(0.5f, Project.FromJson(android)!.Clips[0].Speed);
     }
 
     [Fact]
-    public async Task ExportWithLateStartingClipsFinishes()
+    public void MagnetSnapsCentreEdgeAndAngle()
     {
-        // Regression: clips that start late used to deadlock ffmpeg when audio was fed live beside the piped video.
-        using var s = new CompositionSession(640, 360, 30, seedDemo: false);
-        s.ImportMedia(_m.Tone);      // audio 0..2 s
-        s.ImportMedia(_m.Tone);      // audio 2..4 s
-        s.ImportMedia(_m.RedClip);   // video 0..3 s
-        s.ImportMedia(_m.RedClip);   // video 3..6 s, its audio starts at 3 s
-        var output = Path.Combine(_m.Dir, "late.mp4");
-        var export = VideoExporter.ExportAsync(s, output, new ExportOptions(160, 90, 10));
-        Assert.Same(export, await Task.WhenAny(export, Task.Delay(TimeSpan.FromSeconds(60))));
-        await export;
-        var info = MediaFixture.Probe(output);
-        Assert.InRange(double.Parse(info["duration"], CultureInfo.InvariantCulture), 5.8, 6.3);
+        var r = Snap.Apply(new Xform(0.004f, 0, 1.02f, 43), 960, 540, 1920, 1080, 12);
+        Assert.Equal(45, r.Transform.Rotation);
+        Assert.Equal(1, r.Transform.Scale);
+        Assert.Equal(0, r.Transform.X);
+        // A half-size item whose left edge is 5 px short of the canvas edge.
+        var edge = Snap.Apply(new Xform(-(960 - 480 - 5) / 1920f, 0.3f, 0.5f), 960, 540, 1920, 1080, 12);
+        Assert.Equal(0f, edge.GuideX);
+    }
+
+    [Fact]
+    public async Task ExportHasPictureSoundAndTheSlowedLength()
+    {
+        var t = Edits.SetSpeed(_m.Main(_m.Clip(1, _m.Red)), 1, 0.5f, true) with
+        {
+            Audio = new[] { new AudioClip(2, _m.Tone, "tone", 1000, 0, 2000, 2000) },
+        };
+        var path = Path.Combine(_m.Dir, "out.mp4");
+        var reported = 0.0;
+        await Exporter.ExportAsync(t, false, path, new Progress<double>(p => reported = p));
+        var info = Media.Probe(path)!;
+        Assert.True(info.HasVideo && info.HasAudio);
+        Assert.Equal((1920, 1080), (info.Width, info.Height));
+        Assert.InRange(info.DurationMs, t.TotalMs - 150, t.TotalMs + 150);
+        using var frame = Frame(_m.Main(_m.Clip(3, path)), 5000);
+        Assert.True(frame.GetPixel(320, 180).Red > 180);
     }
 }
