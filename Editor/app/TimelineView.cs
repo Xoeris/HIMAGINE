@@ -10,14 +10,17 @@ namespace HIMAGINE.Editor;
 /// <summary>
 /// The timeline panel: on the left one row per layer with its switches, number and name, topmost first, then the main
 /// video and the sounds; on the right the ruler and the bars. Click the ruler to move the playhead, drag a selected
-/// layer or sound to move it or its ends to trim it. The wheel scrolls rows, with Shift scrolls time, with Ctrl zooms.
+/// layer or sound to move it, and drag either end of a selected clip, layer or sound to trim or extend it. The wheel scrolls rows, with Shift scrolls time, with Ctrl zooms.
 /// </summary>
 internal sealed class TimelineView : Control
 {
     public const double Outline = 340, Ruler = 30, RowHeight = 24;
     private const double Left = 12, EdgeWidth = 8, EyeX = 8, SpeakerX = 30, TagX = 56, NumberX = 76, NameX = 100;
 
-    private sealed record Bar(long Id, long StartMs, long DurationMs, long MaxMs, string Label, bool Movable, IReadOnlyList<ScaleKey>? Keys = null);
+    /// <param name="SourceMs">Length of the media behind it, or 0 if it can be any length.</param>
+    /// <param name="Clip">Part of the main video, whose clips follow each other without gaps.</param>
+    private sealed record Bar(long Id, long StartMs, long DurationMs, long SourceInMs, long SourceMs, double Speed,
+        string Label, bool Clip, IReadOnlyList<ScaleKey>? Keys = null);
     private sealed record Row(string Name, string Color, bool? Shown, bool? Audible, long? Id, List<Bar> Bars);
 
     private static readonly IPen Grid = new Pen(Brush.Parse("#161616"), 1);
@@ -30,7 +33,7 @@ internal sealed class TimelineView : Control
     private enum Edge { Whole, Start, End }
     private Edge _edge;
     private bool _scrubbing;
-    private long _dragStart, _dragDuration;
+    private long _dragStart, _dragDuration, _dragSourceIn;
     private double _pressedX;
 
     private Timeline _timeline = Timeline.Empty;
@@ -59,8 +62,10 @@ internal sealed class TimelineView : Control
     public event Action<long>? Seeked;
     public event Action<long?>? Selected;
     public event Action? ZoomChanged;
-    /// <summary>A layer or sound was dragged: its id, new start and new length.</summary>
-    public event Action<long, long, long>? Retimed;
+    /// <summary>A bar was moved or trimmed: its id, new start, length and place in its media.</summary>
+    public event Action<long, long, long, long>? Retimed;
+    /// <summary>An end is being dragged: the same values so far, and the moment on the timeline to show.</summary>
+    public event Action<long, long, long, long, long>? Trimming;
     public event Action<long>? EyeClicked;
     /// <summary>The transition button between two clips or layers was clicked: the id of the one after it.</summary>
     public event Action<long>? TransitionClicked;
@@ -93,9 +98,9 @@ internal sealed class TimelineView : Control
             var l = _timeline.Layers[i];
             var text = l.Kind == LayerKind.TEXT;
             var name = text ? l.Text.Replace('\n', ' ') : l.Name;
-            var max = l.Kind == LayerKind.VIDEO ? l.SourceDurationMs - l.SourceInMs : long.MaxValue;
             rows.Add(new Row((text ? "T  " : "") + name, text ? "#A33838" : l.Kind == LayerKind.VIDEO ? "#4A5896" : "#7A4E96",
-                !l.Hidden, l.Kind == LayerKind.VIDEO ? !l.Muted : null, l.Id, new() { new Bar(l.Id, l.StartMs, l.DurationMs, max, name, true) }));
+                !l.Hidden, l.Kind == LayerKind.VIDEO ? !l.Muted : null, l.Id,
+                new() { new Bar(l.Id, l.StartMs, l.DurationMs, l.SourceInMs, l.Kind == LayerKind.VIDEO ? l.SourceDurationMs : 0, 1, name, false) }));
         }
         if (_timeline.Clips.Count > 0)
         {
@@ -104,14 +109,14 @@ internal sealed class TimelineView : Control
             foreach (var c in _timeline.Clips)
             {
                 var label = c.Name + (c.Speed != 1 ? "  " + SpeedLabel(c.Speed) : "");
-                bars.Add(new Bar(c.Id, start, c.DurationMs, c.DurationMs, label, false, c.Keys));
+                bars.Add(new Bar(c.Id, start, c.DurationMs, c.SourceInMs, c.SourceDurationMs, c.Speed, label, true, c.Keys));
                 start += c.DurationMs;
             }
             rows.Add(new Row("Main video", "#8C7B55", null, _timeline.Clips.Any(c => !c.Muted), null, bars));
         }
         foreach (var a in _timeline.Audio)
             rows.Add(new Row("♪  " + a.Name, "#2F7D63", null, !a.Muted, a.Id,
-                new() { new Bar(a.Id, a.StartMs, a.DurationMs, a.SourceDurationMs - a.SourceInMs, a.Name, true) }));
+                new() { new Bar(a.Id, a.StartMs, a.DurationMs, a.SourceInMs, a.SourceDurationMs, 1, a.Name, false) }));
         return rows;
     }
 
@@ -131,6 +136,12 @@ internal sealed class TimelineView : Control
         var dragged = _drag?.Id == bar.Id;
         var start = dragged ? _dragStart : bar.StartMs;
         var length = dragged ? _dragDuration : bar.DurationMs;
+        if (_drag is { Clip: true } trimmed && bar.Clip)
+        {
+            // The left end follows the pointer; dragging the right end pushes the later clips along.
+            if (dragged && _edge == Edge.Start) start = trimmed.StartMs + trimmed.DurationMs - _dragDuration;
+            else if (!dragged && _edge == Edge.End && bar.StartMs > trimmed.StartMs) start += _dragDuration - trimmed.DurationMs;
+        }
         return new Rect(XOf(start), Ruler + row * RowHeight - _scrollY + 3, Math.Max(4, length / 1000.0 * _pixelsPerSecond), RowHeight - 6);
     }
 
@@ -145,6 +156,13 @@ internal sealed class TimelineView : Control
                 var follows = clip is not null ? _timeline.Clips[0].Id != clip.Id
                     : layer is not null && _timeline.Layers.Any(o => o.Id != layer.Id && Math.Abs(o.StartMs + o.DurationMs - layer.StartMs) <= 100);
                 if (!follows) continue;
+                // The cuts beside the selected clip make room for its handles.
+                if (clip is not null && _timeline.Clips.FirstOrDefault(c => c.Id == SelectedId) is { } chosen)
+                {
+                    var at = _timeline.Clips.ToList().FindIndex(c => c.Id == clip.Id);
+                    var picked = _timeline.Clips.ToList().FindIndex(c => c.Id == chosen.Id);
+                    if (at == picked || at == picked + 1) continue;
+                }
                 var r = RectOf(bar, i);
                 yield return (bar.Id, new Rect(r.X - 10, r.Center.Y - 10, 20, 20), (clip?.Fx ?? layer?.Fx) is { Length: 3 } fx ? fx[0] : 0);
             }
@@ -166,6 +184,38 @@ internal sealed class TimelineView : Control
         if (!on) return;
         using (context.PushTransform(Matrix.CreateTranslation(at.X + 0.5, at.Y)))
             context.DrawGeometry(null, new Pen(Ui.Text, 1.2), shape);
+    }
+
+    private const double HandleWidth = 9;
+
+    /// <summary>The two tabs outside the ends of the selected bar, to drag it shorter or longer.</summary>
+    private static void DrawHandles(DrawingContext context, Rect r)
+    {
+        context.DrawRectangle(null, new Pen(Brushes.White, 2), r, 2, 2);
+        foreach (var x in new[] { r.X - HandleWidth, r.Right })
+        {
+            context.DrawRectangle(Brushes.White, null, new Rect(x, r.Y - 1, HandleWidth, r.Height + 2), 3, 3);
+            context.DrawLine(new Pen(Brushes.Black, 1.5), new Point(x + HandleWidth / 2, r.Y + 4), new Point(x + HandleWidth / 2, r.Bottom - 4));
+        }
+    }
+
+    /// <summary>Which end of a bar a point takes hold of: its handle, or just inside it.</summary>
+    private static Edge EndAt(Point at, Rect r)
+    {
+        var reach = Math.Min(EdgeWidth, r.Width / 3);
+        if (at.X >= r.X - HandleWidth - 3 && at.X <= r.X + reach) return Edge.Start;
+        if (at.X >= r.Right - reach && at.X <= r.Right + HandleWidth + 3) return Edge.End;
+        return Edge.Whole;
+    }
+
+    private void BeginDrag(Bar bar, Edge edge, double x)
+    {
+        _edge = edge;
+        _drag = bar;
+        _dragStart = bar.StartMs;
+        _dragDuration = bar.DurationMs;
+        _dragSourceIn = bar.SourceInMs;
+        _pressedX = x;
     }
 
     public override void Render(DrawingContext context)
@@ -205,6 +255,10 @@ internal sealed class TimelineView : Control
                                 context.FillRectangle(Brush.Parse("#F5D76E"), new Rect(-3, -3, 6, 6));
                         }
                     }
+            using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))
+                for (var i = 0; i < rows.Count; i++)
+                    foreach (var bar in rows[i].Bars.Where(b => b.Id == SelectedId))
+                        DrawHandles(context, RectOf(bar, i));
             using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))
                 foreach (var (_, button, effect) in Joins(rows))
                 {
@@ -255,6 +309,13 @@ internal sealed class TimelineView : Control
             else Select(row.Id ?? _timeline.ClipAt(Position)?.Clip.Id);
             return;
         }
+        // The selected bar's handles come first: they reach a little outside it.
+        if (row?.Bars.FirstOrDefault(b => b.Id == SelectedId) is { } chosen && EndAt(at, RectOf(chosen, index)) is var end and not Edge.Whole)
+        {
+            e.Pointer.Capture(this);
+            BeginDrag(chosen, end, at.X);
+            return;
+        }
         if (at.Y > Ruler && Joins(rows).Where(j => j.Button.Contains(at)).Select(j => (long?)j.Id).FirstOrDefault() is { } join)
         {
             TransitionClicked?.Invoke(join);
@@ -268,15 +329,7 @@ internal sealed class TimelineView : Control
             if (at.Y > Ruler) Select(null);
             Seeked?.Invoke(TimeAt(at.X));
         }
-        else if (hit.Id == SelectedId && hit.Movable)
-        {
-            var r = RectOf(hit, index);
-            _edge = at.X >= r.Right - EdgeWidth ? Edge.End : at.X <= r.X + EdgeWidth ? Edge.Start : Edge.Whole;
-            _drag = hit;
-            _dragStart = hit.StartMs;
-            _dragDuration = hit.DurationMs;
-            _pressedX = at.X;
-        }
+        else if (hit.Id == SelectedId && !hit.Clip) BeginDrag(hit, Edge.Whole, at.X);
         else Select(hit.Id);
         InvalidateVisual();
     }
@@ -293,23 +346,26 @@ internal sealed class TimelineView : Control
         base.OnPointerMoved(e);
         var at = e.GetPosition(this);
         if (_scrubbing) { Seeked?.Invoke(TimeAt(at.X)); return; }
-        if (_drag is null) return;
-        var delta = (long)((at.X - _pressedX) / _pixelsPerSecond * 1000);
-        var end = _drag.StartMs + _drag.DurationMs;
-        switch (_edge)
+        if (_drag is null)
         {
-            case Edge.End:
-                _dragDuration = Math.Clamp(_drag.DurationMs + delta, 200, Math.Max(200, _drag.MaxMs));
-                break;
-            case Edge.Start:
-                // The end stays put; it cannot grow past what the source holds.
-                var longest = _drag.MaxMs == long.MaxValue ? end : Math.Min(end, _drag.DurationMs);
-                _dragStart = Math.Clamp(_drag.StartMs + delta, Math.Max(0, end - longest), Math.Max(0, end - 200));
-                _dragDuration = end - _dragStart;
-                break;
-            default:
-                _dragStart = Math.Clamp(_drag.StartMs + delta, 0, Math.Max(0, _timeline.TotalMs - 100));
-                break;
+            // A sideways arrow over an end that can be dragged.
+            var rows = Rows();
+            var index = at.Y >= Ruler ? (int)((at.Y - Ruler + _scrollY) / RowHeight) : -1;
+            var over = at.X >= Outline && index >= 0 && index < rows.Count
+                && rows[index].Bars.FirstOrDefault(b => b.Id == SelectedId) is { } bar && EndAt(at, RectOf(bar, index)) != Edge.Whole;
+            Cursor = over ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default;
+            return;
+        }
+        var delta = (long)((at.X - _pressedX) / _pixelsPerSecond * 1000);
+        if (_edge == Edge.Whole)
+            _dragStart = Math.Clamp(_drag.StartMs + delta, 0, Math.Max(0, _timeline.TotalMs - 100));
+        else
+        {
+            // HLIB.Imaging.Editing keeps the ends inside the media.
+            (_dragStart, _dragDuration, _dragSourceIn) = HLIB.Imaging.Editing.Trim(_edge == Edge.Start, delta, _drag.SourceMs, _drag.Speed,
+                _drag.Clip, _drag.StartMs, _drag.DurationMs, _drag.SourceInMs);
+            var show = _edge == Edge.Start ? _dragStart : _dragStart + _dragDuration - 40;
+            Trimming?.Invoke(_drag.Id, _dragStart, _dragDuration, _dragSourceIn, Math.Max(0, show));
         }
         InvalidateVisual();
     }
@@ -321,7 +377,8 @@ internal sealed class TimelineView : Control
         e.Pointer.Capture(null);
         if (_drag is not { } bar) return;
         _drag = null;
-        if (_dragStart != bar.StartMs || _dragDuration != bar.DurationMs) Retimed?.Invoke(bar.Id, _dragStart, _dragDuration);
+        if (_dragStart != bar.StartMs || _dragDuration != bar.DurationMs || _dragSourceIn != bar.SourceInMs)
+            Retimed?.Invoke(bar.Id, _dragStart, _dragDuration, _dragSourceIn);
         InvalidateVisual();
     }
 

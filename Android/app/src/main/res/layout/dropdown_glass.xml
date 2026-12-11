@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The glass panel that drops down from the header: XIME's BlurLayout, rounded at the bottom. -->
+<xime.ui.layout.BlurLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:xoerisBlurRadius="25"
+    app:xoerisBlurType="glass"
+    app:xoerisBottomLeftCornerRadius="32dp"
+    app:xoerisBottomRightCornerRadius="32dp"
+    app:xoerisCornerRadius="32dp"
+    app:xoerisShowBorder="false"
+    app:xoerisThemeMode="dark"
+    app:xoerisTopLeftCornerRadius="32dp"
+    app:xoerisTopRightCornerRadius="32dp">
+
+    <FrameLayout
+        android:id="@+id/dropdownBody"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#A6141416" />
+</xime.ui.layout.BlurLayout>

@@ -45,6 +45,8 @@ import androidx.core.view.updatePadding
 import androidx.activity.addCallback
 import androidx.core.view.doOnPreDraw
 import xime.animation.CardMorpher
+import androidx.activity.OnBackPressedCallback
+import hlib.imaging.Editing
 import xime.ui.bar.LinearProgressBar
 import xime.ui.menu.FooterMenu
 import xime.ui.menu.HeaderMenu
@@ -178,8 +180,27 @@ class EditorActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.btnSave).setOnClickListener { saveAsProject() }
-        findViewById<View>(R.id.btnExport).setOnClickListener { export() }
-        findViewById<View>(R.id.btnResolution).setOnClickListener { toast("1080P · 30fps") }
+        findViewById<View>(R.id.btnExport).setOnClickListener { exportPanel?.dismiss(); export() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val open = exportPanel?.takeIf { it.isOpen }
+                if (open != null) { open.dismiss(); return }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        })
+        exportSettings = ExportSettings(this)
+        val resolution = findViewById<TextView>(R.id.btnResolution)
+        fun showResolution(open: Boolean) { resolution.text = exportSettings.label + if (open) " ▴" else " ▾" }
+        showResolution(false)
+        resolution.setOnClickListener {
+            exportPanel?.takeIf { it.isOpen }?.let { it.dismiss(); return@setOnClickListener }
+            pause()
+            exportPanel = ExportPanel(this, exportSettings, state.totalMs,
+                onChange = { showResolution(true) }, onClose = { showResolution(false) })
+                .also { it.show(findViewById(R.id.headerAction)) }
+        }
         findViewById<View>(R.id.btnFullscreen).setOnClickListener { toast("Fullscreen preview is coming soon") }
         val magnet = findViewById<ImageButton>(R.id.btnSnap)
         val prefs = getSharedPreferences("editor", MODE_PRIVATE)
@@ -221,11 +242,24 @@ class EditorActivity : AppCompatActivity() {
         timeline.onAddText = { addText() }
         timeline.onAddTransition = { transitionDialog(it) }
         timeline.onSelectionChanged = { id -> stage.selectedId = id; buildDock() }
-        timeline.onItemChanged = { id, start, length ->
+        timeline.onItemChanged = { id, start, length, sourceIn ->
             edit(state.copy(
-                audio = state.audio.map { if (it.id == id) it.copy(startMs = start, durationMs = length) else it },
-                layers = state.layers.map { if (it.id == id) it.copy(startMs = start, durationMs = length) else it },
+                clips = state.clips.map { if (it.id == id) it.copy(durationMs = length, sourceInMs = sourceIn) else it },
+                audio = state.audio.map {
+                    if (it.id == id) it.copy(startMs = start, durationMs = length, sourceInMs = sourceIn) else it
+                },
+                layers = state.layers.map {
+                    if (it.id == id) it.copy(startMs = start, durationMs = length, sourceInMs = sourceIn) else it
+                },
             ))
+        }
+        // While an end of a clip is dragged, the preview shows the frame at that end.
+        timeline.onTrimming = { clip, sourceMs ->
+            if (playing) pause()
+            preparePlayer(clip) { p ->
+                playerReady = true
+                p.seekTo(sourceMs, MediaPlayer.SEEK_CLOSEST)
+            }
         }
 
         store = ProjectStore(File(filesDir, "projects"))
@@ -843,6 +877,9 @@ class EditorActivity : AppCompatActivity() {
             state.layers.filter { it.kind == LayerKind.VIDEO && !it.muted }
                 .map { AudioSegment(it.uri!!, it.startMs, it.sourceInMs, it.durationMs, it.volume) }
 
+    private lateinit var exportSettings: ExportSettings
+    private var exportPanel: ExportPanel? = null
+
     // ---- export -----------------------------------------------------------------------------------------------------
 
     private fun export() {
@@ -869,6 +906,10 @@ class EditorActivity : AppCompatActivity() {
         }
         val added = addedAudio()
         val tall = portrait
+        val shortSide = exportSettings.shortSide
+        val frameRate = exportSettings.frameRate
+        val mbps = exportSettings.mbps
+        val opticalFlow = exportSettings.opticalFlow
         val cancel = AtomicBoolean(false)
         exportCancel = cancel
         val bar = progressBar(this, 1000, 0)
@@ -884,7 +925,12 @@ class EditorActivity : AppCompatActivity() {
             val temp = File(cacheDir, fileName)
             val result = runCatching {
                 val options = TimelineExporter.Options()
-                if (tall) { options.width = 1080; options.height = 1920 }
+                val (width, height) = Editing.size(shortSide, tall)
+                options.width = width
+                options.height = height
+                options.frameRate = frameRate
+                options.videoBitRate = mbps * 1_000_000
+                options.opticalFlow = opticalFlow
                 var shown = -1
                 TimelineExporter(app).export(video, layers, added, temp, options, { f ->
                     val step = (f * 1000).toInt()

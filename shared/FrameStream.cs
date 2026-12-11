@@ -57,7 +57,7 @@ public sealed class FrameStream : IDisposable
         _process = Media.Start("ffmpeg", new[]
         {
             "-v", "error", "-nostdin", "-ss", Media.F(_startSec), "-i", _info.Path, "-an", "-sn",
-            "-vf", $"fps={Media.F(_info.Fps)},scale={Width}:{Height},setsar=1", "-f", "rawvideo", "-pix_fmt", "bgra", "-",
+            "-vf", $"fps={Media.F(_info.Fps)},scale={Width}:{Height}:flags=lanczos,setsar=1", "-f", "rawvideo", "-pix_fmt", "bgra", "-",
         }, output: true);
         _ = _process.StandardError.ReadToEndAsync();
         _read = 0;
