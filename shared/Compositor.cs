@@ -24,6 +24,9 @@ public sealed class Compositor : IDisposable
     /// <summary>Set by the preview: transitions are worked out at a third of the size so they keep up with playback.</summary>
     public bool Draft { get; init; }
 
+    /// <summary>Makes in-between frames from motion wherever a video has fewer frames than are being drawn.</summary>
+    public bool OpticalFlow { get; init; }
+
     public int Width { get; }
     public int Height { get; }
 
@@ -79,7 +82,7 @@ public sealed class Compositor : IDisposable
             var previous = index > 0 ? t.Clips[index - 1] : null;
             var next = index + 1 < t.Clips.Count ? t.Clips[index + 1] : null;
             WithEffects(canvas, clip.Fx, offset, clip.DurationMs, previous?.DurationMs ?? 0, Between(next?.Fx), next?.DurationMs ?? 0,
-                target => DrawVideo(target, 0, clip.Uri, (clip.SourceInMs + offset * (double)clip.Speed) / 1000.0, transform, clip.Smooth && clip.Speed < 1),
+                target => DrawVideo(target, 0, clip.Uri, (clip.SourceInMs + offset * (double)clip.Speed) / 1000.0, transform, OpticalFlow || (clip.Smooth && clip.Speed < 1)),
                 () => previous is null ? null : FrozenClip(previous, previous.DurationMs - 1),
                 () => next is null ? null : FrozenClip(next, 0));
             used.Add(0);
@@ -114,7 +117,7 @@ public sealed class Compositor : IDisposable
                     Place(canvas, false, picture.Width, picture.Height, transform, (rect, alpha) => DrawBitmap(canvas, picture, rect, alpha));
                 break;
             case LayerKind.VIDEO:
-                DrawVideo(canvas, l.Id, l.Uri, (l.SourceInMs + ms - l.StartMs) / 1000.0, transform, false);
+                DrawVideo(canvas, l.Id, l.Uri, (l.SourceInMs + ms - l.StartMs) / 1000.0, transform, OpticalFlow);
                 break;
         }
     }
@@ -266,7 +269,11 @@ public sealed class Compositor : IDisposable
     {
         using var image = SKImage.FromBitmap(bitmap);
         using var paint = new SKPaint { Color = SKColors.White.WithAlpha(alpha), IsAntialias = true };
-        canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+        // An enlarged picture is resampled with Catmull-Rom, which keeps its edges crisp.
+        var sampling = rect.Width > bitmap.Width * 1.02f
+            ? new SKSamplingOptions(SKCubicResampler.CatmullRom)
+            : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        canvas.DrawImage(image, rect, sampling, paint);
     }
 
     public SKBitmap? Picture(string uri)

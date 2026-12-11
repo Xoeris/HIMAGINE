@@ -15,8 +15,16 @@
 
   <ItemGroup>
     <Compile Include="$(Hlib)/bindings/dotnet/HLIB.Imaging.Transition/Transition.cs" Link="HLIB/Transition.cs" />
+    <Compile Include="$(Hlib)/bindings/dotnet/HLIB.Imaging.Editing/Editing.cs" Link="HLIB/Editing.cs" />
   </ItemGroup>
 
+  <Target Name="BuildHlibEditing" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <MakeDir Directories="$(MSBuildThisFileDirectory)obj/hlib" />
+    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/imaging/include&quot; &quot;$(Hlib)/imaging/editing/src/Editing.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_editing.so&quot;" />
+    <ItemGroup>
+      <None Include="$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_editing.so" Link="libhlib_imaging_editing.so" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
   <!-- Transitions are HLIB.Imaging.Transition, built from its C++ source. -->
   <Target Name="BuildHlibTransition" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <MakeDir Directories="$(MSBuildThisFileDirectory)obj/hlib" />

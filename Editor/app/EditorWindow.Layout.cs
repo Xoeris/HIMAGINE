@@ -218,7 +218,9 @@ public sealed partial class EditorWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         _message.Margin = new Thickness(0, 0, 4, 0);
         actions.Children.Add(_message);
-        foreach (var pill in new[] { Ui.Pill("Save", AskSave), Ui.Pill("Export", async () => await AskExport(), primary: true) })
+        _resolutionButton = Ui.Pill("", ToggleExportPanel);
+        ShowResolution(false);
+        foreach (var pill in new[] { Ui.Pill("Save", AskSave), _resolutionButton, Ui.Pill("Export", async () => await AskExport(), primary: true) })
         {
             pill.Padding = new Thickness(12, 3);
             actions.Children.Add(pill);

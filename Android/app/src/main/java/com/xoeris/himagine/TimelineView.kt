@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.OverScroller
 import androidx.core.view.NestedScrollingChildHelper
 import androidx.core.view.ViewCompat
+import hlib.imaging.Editing
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -22,8 +23,8 @@ import kotlin.math.min
 /**
  * Mobile multi-lane timeline: a fixed centre playhead, a time ruler, the main video track drawn as a filmstrip of real
  * decoded frames, one lane per text or overlay layer (topmost first) and as many audio lanes as the sounds need. Drag
- * or fling to scrub, pinch to zoom, tap to select; drag a selected layer or sound to move it, or its right handle to
- * change its length. Scrolling past either end is handed to the surrounding ReflectLayout.
+ * or fling to scrub, pinch to zoom, tap to select; drag a selected layer or sound to move it, and drag either end of
+ * a selected clip, layer or sound to trim or extend it. Scrolling past either end is handed to the surrounding ReflectLayout.
  */
 class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -53,8 +54,10 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     var onAddText: (() -> Unit)? = null
     /** The transition button between two clips or layers was tapped: the id of the one after it. */
     var onAddTransition: ((Long) -> Unit)? = null
-    /** A layer or sound was dragged: its id, new start and new length. */
-    var onItemChanged: ((Long, Long, Long) -> Unit)? = null
+    /** A bar was moved or trimmed: its id, new start, length and place in its media. */
+    var onItemChanged: ((Long, Long, Long, Long) -> Unit)? = null
+    /** An end of a main clip is being dragged: the clip as it would be, and the source time at that end. */
+    var onTrimming: ((TimelineClip, Long) -> Unit)? = null
 
     val totalMs: Long get() = timeline.totalMs
     var positionMs: Long = 0
@@ -62,8 +65,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     /** A movable bar in a lane: a layer or a sound. */
     private class Item(
-        val id: Long, val startMs: Long, val durationMs: Long, val maxDurationMs: Long, val lane: Int,
-        val label: String, val paint: Paint,
+        val id: Long, val startMs: Long, val durationMs: Long, val lane: Int,
+        val label: String, val paint: Paint, val sourceInMs: Long, val sourceMs: Long,
     )
 
     private val d = resources.displayMetrics.density
@@ -117,9 +120,9 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
                 LayerKind.IMAGE -> "▣  ${l.name}"
                 LayerKind.VIDEO -> "▶  ${l.name}"
             }
-            val longest = if (l.kind == LayerKind.VIDEO) l.sourceDurationMs - l.sourceInMs else Long.MAX_VALUE
-            list += Item(l.id, l.startMs, l.durationMs, longest, lane++, label,
-                if (l.kind == LayerKind.TEXT) textPaint else overlayPaint)
+            list += Item(l.id, l.startMs, l.durationMs, lane++, label,
+                if (l.kind == LayerKind.TEXT) textPaint else overlayPaint,
+                l.sourceInMs, if (l.kind == LayerKind.VIDEO) l.sourceDurationMs else 0)
         }
         val ends = ArrayList<Long>()
         for (a in timeline.audio.sortedBy { it.startMs }) {
@@ -127,8 +130,8 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
             if (slot < 0) { slot = ends.size; ends.add(0) }
             ends[slot] = a.startMs + a.durationMs
             val level = if (a.muted) "  muted" else if (a.volume < 0.995f) "  ${(a.volume * 100).toInt()}%" else ""
-            list += Item(a.id, a.startMs, a.durationMs, a.sourceDurationMs - a.sourceInMs, lane + slot,
-                "♪  ${a.name}$level", if (a.voice) voicePaint else musicPaint)
+            list += Item(a.id, a.startMs, a.durationMs, lane + slot,
+                "♪  ${a.name}$level", if (a.voice) voicePaint else musicPaint, a.sourceInMs, a.sourceDurationMs)
         }
         items = list
         lanes = lane + ends.size
@@ -144,7 +147,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val scroller = OverScroller(context)
     private var userScrubbing = false
 
-    private fun xOf(ms: Long): Float = width / 2f + (ms - positionMs) / 1000f * pxPerSec
+    private fun xOf(ms: Long): Float = width / 2f + (ms - positionMs + trimShiftMs) / 1000f * pxPerSec
 
     /** Moves the playhead without reporting it back (used while the preview plays). */
     fun setPosition(ms: Long) {
@@ -161,22 +164,55 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     // ---- drawing -----------------------------------------------------------------------------------------------------
 
-    private var dragId: Long? = null
-    private var dragResize = false
-    private var dragStart = 0f
-    private var dragDuration = 0f
+    private enum class Drag { MOVE, TRIM_LEFT, TRIM_RIGHT }
 
-    private fun startOf(i: Item) = if (i.id == dragId) dragStart.toLong() else i.startMs
-    private fun durationOf(i: Item) = if (i.id == dragId) dragDuration.toLong() else i.durationMs
+    private var dragId: Long? = null
+    private var drag = Drag.MOVE
+    private var dragged = 0f
+    private var dragStart = 0L
+    private var dragDuration = 0L
+    private var dragSourceIn = 0L
+    /** Keeps the right end of a main clip still while its left end is dragged. */
+    private var trimShiftMs = 0L
+
+    private fun startOf(i: Item) = if (i.id == dragId) dragStart else i.startMs
+    private fun durationOf(i: Item) = if (i.id == dragId) dragDuration else i.durationMs
+
+    /** The clip as the drag has it so far. */
+    private fun live(c: TimelineClip) =
+        if (c.id == dragId) c.copy(durationMs = dragDuration, sourceInMs = dragSourceIn) else c
+
+    private fun beginDrag(id: Long, mode: Drag, start: Long, duration: Long, sourceIn: Long) {
+        dragId = id
+        drag = mode
+        dragged = 0f
+        dragStart = start
+        dragDuration = duration
+        dragSourceIn = sourceIn
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    /** Which end of a bar from [l] to [r] a touch at [x] takes hold of, if either. */
+    private fun endAt(x: Float, l: Float, r: Float): Drag? {
+        val reach = min(handleW, (r - l) / 3)
+        return when {
+            x >= l - handleW * 1.8f && x <= l + reach -> Drag.TRIM_LEFT
+            x >= r - reach && x <= r + handleW * 1.8f -> Drag.TRIM_RIGHT
+            else -> null
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawRuler(canvas)
 
         var start = 0L
-        for (c in timeline.clips) {
+        var chosen: Pair<Float, Float>? = null
+        for (original in timeline.clips) {
+            val c = live(original)
             val l = xOf(start); val r = xOf(start + c.durationMs)
             start += c.durationMs
+            if (c.id == selectedId) chosen = l to r
             if (r < 0 || l > width) continue
             rect.set(l, videoTop, r, videoTop + videoH)
             canvas.save()
@@ -205,6 +241,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
         for (i in items) drawItem(canvas, i)
         for (j in joins()) drawJoin(canvas, j)
+        chosen?.let { (l, r) -> drawHandles(canvas, l, r, videoTop, videoH) }
         drawAddLane(canvas, addAudioTop, "♪  Add audio")
         drawAddLane(canvas, addTextTop, "T  Add text")
 
@@ -218,8 +255,13 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private fun joins(): List<Join> {
         val list = ArrayList<Join>()
         var start = 0L
-        timeline.clips.forEachIndexed { i, c ->
-            if (i > 0) list += Join(c.id, xOf(start), videoTop + videoH / 2, c.fx.between)
+        // The cuts beside the selected clip make room for its handles.
+        val selected = timeline.clips.indexOfFirst { it.id == selectedId }
+        timeline.clips.forEachIndexed { i, original ->
+            val c = live(original)
+            if (i > 0 && (selected < 0 || (i != selected && i != selected + 1))) {
+                list += Join(c.id, xOf(start), videoTop + videoH / 2, c.fx.between)
+            }
             start += c.durationMs
         }
         for (l in timeline.layers) {
@@ -290,7 +332,18 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.restore()
         if (i.id == selectedId) {
             canvas.drawRoundRect(rect, 6f * d, 6f * d, selPaint)
-            canvas.drawRoundRect(r, top, r + handleW, top + laneH, 4f * d, 4f * d, selHandle)
+            drawHandles(canvas, l, r, top, laneH)
+        }
+    }
+
+    private val grip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; strokeWidth = 2f * d; strokeCap = Paint.Cap.ROUND }
+
+    /** The two tabs outside the ends of the selected bar, to drag it shorter or longer. */
+    private fun drawHandles(canvas: Canvas, l: Float, r: Float, top: Float, height: Float) {
+        for (left in listOf(l - handleW, r)) {
+            canvas.drawRoundRect(left, top, left + handleW, top + height, 4f * d, 4f * d, selHandle)
+            val x = left + handleW / 2
+            canvas.drawLine(x, top + height * 0.35f, x, top + height * 0.65f, grip)
         }
     }
 
@@ -322,32 +375,62 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         scrubTo(positionMs + ((delta - beyond) / pxPerSec * 1000f).toLong())
     }
 
+    private fun Timeline.startOf(id: Long) = clips.takeWhile { it.id != id }.sumOf { it.durationMs }
+
+    /** Applies a drag of [ms] from where the finger went down. */
+    private fun dragBy(ms: Long) {
+        val clip = timeline.clips.firstOrNull { it.id == dragId }
+        val item = items.firstOrNull { it.id == dragId }
+        if (clip == null && item == null) return
+        if (drag == Drag.MOVE) {
+            dragStart = (item!!.startMs + ms).coerceIn(0, max(0, totalMs - 100))
+        } else {
+            val left = drag == Drag.TRIM_LEFT
+            // HLIB.Imaging.Editing keeps the ends inside the media.
+            val io = longArrayOf(clip?.let { timeline.startOf(it.id) } ?: item!!.startMs,
+                clip?.durationMs ?: item!!.durationMs, clip?.sourceInMs ?: item!!.sourceInMs)
+            Editing.trim(left, ms, clip?.sourceDurationMs ?: item!!.sourceMs, (clip?.speed ?: 1f).toDouble(), clip != null, io)
+            dragStart = io[0]
+            dragDuration = io[1]
+            dragSourceIn = io[2]
+            if (clip != null) {
+                trimShiftMs = if (left) dragDuration - clip.durationMs else 0
+                val now = live(clip)
+                onTrimming?.invoke(now, now.sourceAt(if (left) 0 else now.durationMs - 40))
+            }
+        }
+        invalidate()
+    }
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             scroller.forceFinished(true)
+            var start = 0L
+            for (c in timeline.clips) {
+                if (c.id == selectedId) {
+                    if (e.y in videoTop..(videoTop + videoH)) {
+                        endAt(e.x, xOf(start), xOf(start + c.durationMs))?.let {
+                            beginDrag(c.id, it, start, c.durationMs, c.sourceInMs)
+                        }
+                    }
+                    return true
+                }
+                start += c.durationMs
+            }
             val selected = items.firstOrNull { it.id == selectedId } ?: return true
             val top = laneTop(selected.lane)
-            val right = xOf(selected.startMs + selected.durationMs)
-            if (e.y in top..(top + laneH) && e.x >= xOf(selected.startMs) && e.x <= right + handleW * 1.5f) {
-                dragId = selected.id
-                dragResize = e.x >= right - handleW
-                dragStart = selected.startMs.toFloat()
-                dragDuration = selected.durationMs.toFloat()
-                parent?.requestDisallowInterceptTouchEvent(true)
-            }
+            if (e.y !in top..(top + laneH)) return true
+            val l = xOf(selected.startMs)
+            val r = xOf(selected.startMs + selected.durationMs)
+            val mode = endAt(e.x, l, r) ?: if (e.x in l..r) Drag.MOVE else return true
+            beginDrag(selected.id, mode, selected.startMs, selected.durationMs, selected.sourceInMs)
             return true
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            val item = items.firstOrNull { it.id == dragId }
-            if (item != null) {
-                val ms = -dx / pxPerSec * 1000f
-                if (dragResize) {
-                    dragDuration = (dragDuration + ms).coerceIn(200f, max(200f, item.maxDurationMs.toFloat()))
-                } else {
-                    dragStart = (dragStart + ms).coerceIn(0f, max(0f, totalMs - 100f))
-                }
-                invalidate()
+            if (dragId != null) {
+                dragged -= dx / pxPerSec * 1000f
+                dragBy(dragged.toLong())
                 return true
             }
             if (!userScrubbing) {
@@ -437,13 +520,29 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
                 nested.stopNestedScroll(ViewCompat.TYPE_TOUCH)
                 val id = dragId
                 if (id != null) {
-                    dragId = null
+                    val clip = timeline.clips.firstOrNull { it.id == id }
                     val item = items.firstOrNull { it.id == id }
-                    val start = dragStart.toLong()
-                    val length = dragDuration.toLong()
-                    if (event.actionMasked == MotionEvent.ACTION_UP && item != null &&
-                        (start != item.startMs || length != item.durationMs)) {
-                        onItemChanged?.invoke(id, start, length)
+                    val start = dragStart
+                    val length = dragDuration
+                    val sourceIn = dragSourceIn
+                    val mode = drag
+                    dragId = null
+                    trimShiftMs = 0
+                    val changed = when {
+                        clip != null -> length != clip.durationMs || sourceIn != clip.sourceInMs
+                        item != null -> start != item.startMs || length != item.durationMs || sourceIn != item.sourceInMs
+                        else -> false
+                    }
+                    if (event.actionMasked == MotionEvent.ACTION_UP && changed) {
+                        // The playhead goes to the end that was trimmed, so the preview stays on it.
+                        if (clip != null) {
+                            val from = timeline.startOf(id)
+                            positionMs = if (mode == Drag.TRIM_LEFT) from else from + length - 1
+                            onScrub?.invoke(positionMs)
+                        }
+                        onItemChanged?.invoke(id, start, length, sourceIn)
+                    } else if (clip != null) {
+                        onScrub?.invoke(positionMs)
                     }
                     invalidate()
                 }

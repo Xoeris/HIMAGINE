@@ -1,3 +1,4 @@
+using HLIB.Imaging;
 using SkiaSharp;
 
 namespace HIMAGINE.Shared;
@@ -5,16 +6,16 @@ namespace HIMAGINE.Shared;
 /// <summary>Writes the timeline to an H.264 and AAC MP4: composited frames are piped into ffmpeg next to the mix.</summary>
 public static class Exporter
 {
-    private const int Fps = 30;
-
     public static async Task ExportAsync(Timeline timeline, bool portrait, string outPath,
-        IProgress<double>? progress = null, CancellationToken ct = default)
+        IProgress<double>? progress = null, CancellationToken ct = default, ExportOptions? options = null)
     {
+        options ??= new ExportOptions();
+        var fps = options.FrameRate;
         if (!Media.IsAvailable) throw new InvalidOperationException("Export needs ffmpeg and ffprobe on PATH.");
         if (timeline.Clips.Count == 0) throw new InvalidOperationException("Add a video first.");
-        var (w, h) = Compositor.CanvasSize(portrait);
+        var (w, h) = Editing.Size(options.ShortSide, portrait);
         var total = timeline.TotalMs;
-        var frames = Math.Max(1, (int)Math.Round(total * Fps / 1000.0));
+        var frames = Math.Max(1, (int)Math.Round(total * fps / 1000.0));
         // The mix goes to a file first: two live inputs can leave ffmpeg waiting on one while we block on the other.
         var mix = Path.Combine(Path.GetTempPath(), $"himagine-mix-{Guid.NewGuid():N}.wav");
         // Written beside the target and moved into place, so a cancelled export leaves any older file alone.
@@ -30,22 +31,26 @@ public static class Exporter
                 await m.WaitForExitAsync(ct);
                 if (m.ExitCode != 0) throw new InvalidOperationException("Mixing the sound failed: " + (await mixError).Trim());
             }
-            var args = new List<string> { "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{w}x{h}", "-r", $"{Fps}", "-i", "-" };
+            var args = new List<string> { "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{w}x{h}", "-r", $"{fps}", "-i", "-" };
             if (mixArgs is not null) args.AddRange(new[] { "-i", mix, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k" });
-            args.AddRange(new[] { "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-                "-t", Media.F(frames / (double)Fps), "-f", "mp4", partial });
+            // High profile at the chosen bitrate with headroom for hard scenes, in HD's BT.709 colour and tagged as such.
+            args.AddRange(new[] { "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                "-c:v", "libx264", "-preset", "slow", "-profile:v", "high",
+                "-b:v", $"{options.Mbps}M", "-maxrate", $"{options.Mbps * 3 / 2}M", "-bufsize", $"{options.Mbps * 2}M",
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+                "-movflags", "+faststart", "-t", Media.F(frames / (double)fps), "-f", "mp4", partial });
             using var p = Media.Start("ffmpeg", args, input: true);
             var error = p.StandardError.ReadToEndAsync();
             try
             {
-                using var compositor = new Compositor(w, h);
+                using var compositor = new Compositor(w, h) { OpticalFlow = options.OpticalFlow };
                 using var bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
                 using var canvas = new SKCanvas(bitmap);
                 var input = p.StandardInput.BaseStream;
                 for (var f = 0; f < frames; f++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    compositor.Render(canvas, timeline, f * 1000L / Fps);
+                    compositor.Render(canvas, timeline, f * 1000L / fps);
                     canvas.Flush();
                     await input.WriteAsync(bitmap.Bytes, ct);
                     progress?.Report((f + 1) / (double)frames);

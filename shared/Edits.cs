@@ -135,9 +135,23 @@ public static class Edits
     }
 
     /// <summary>A sound or layer dragged on the timeline to a new start and length.</summary>
-    public static Timeline Retime(Timeline t, long id, long startMs, long durationMs) => t with
+    /// <summary>Moves or trims an item. Main clips follow each other, so only their length and place in the media change.</summary>
+    public static Timeline Retime(Timeline t, long id, long startMs, long durationMs, long? sourceInMs = null) => t with
     {
-        Audio = t.Audio.Select(a => a.Id == id ? a with { StartMs = startMs, DurationMs = durationMs } : a).ToList(),
-        Layers = t.Layers.Select(l => l.Id == id ? l with { StartMs = startMs, DurationMs = durationMs } : l).ToList(),
+        Clips = t.Clips.Select(c =>
+        {
+            if (c.Id != id) return c;
+            // Keyframes stay on the pictures they were set on.
+            var cut = (long)Math.Round(((sourceInMs ?? c.SourceInMs) - c.SourceInMs) / (double)c.Speed);
+            return c with
+            {
+                DurationMs = durationMs, SourceInMs = sourceInMs ?? c.SourceInMs,
+                Keys = cut == 0 ? c.Keys : c.Keys?.Select(k => k with { AtMs = k.AtMs - cut }).ToList(),
+            };
+        }).ToList(),
+        Audio = t.Audio.Select(a => a.Id == id
+            ? a with { StartMs = startMs, DurationMs = durationMs, SourceInMs = sourceInMs ?? a.SourceInMs } : a).ToList(),
+        Layers = t.Layers.Select(l => l.Id == id
+            ? l with { StartMs = startMs, DurationMs = durationMs, SourceInMs = sourceInMs ?? l.SourceInMs } : l).ToList(),
     };
 }

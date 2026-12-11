@@ -66,7 +66,13 @@ public sealed partial class EditorWindow : Window
         _lanes.Selected += Select;
         _lanes.TransitionClicked += ShowTransitions;
         _lanes.Seeked += ms => { Pause(); Seek(ms); };
-        _lanes.Retimed += (id, start, length) => Edit(Edits.Retime(_timeline, id, start, length), id);
+        _lanes.Retimed += (id, start, length, sourceIn) => Edit(Edits.Retime(_timeline, id, start, length, sourceIn), id);
+        // While an end is dragged, the viewer shows the frame at that end.
+        _lanes.Trimming += (id, start, length, sourceIn, show) =>
+        {
+            Pause();
+            _renderer.Show(new PreviewRenderer.Request(Edits.Retime(_timeline, id, start, length, sourceIn), show, _portrait, null));
+        };
         _renderer.Rendered += (pixels, w, h) => Dispatcher.UIThread.Post(() => _stage.SetFrame(pixels, w, h));
         _tick.Tick += (_, _) => Tick();
         _autosave.Tick += (_, _) => { _autosave.Stop(); SaveNow(); };
@@ -272,6 +278,7 @@ public sealed partial class EditorWindow : Window
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && Sheet.Current is { } open) { open.Cancel(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && _exportPanel is { IsOpen: true }) { _exportPanel.Close(); e.Handled = true; return; }
         if (Sheet.Current is not null || e.Source is TextBox) return;
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -496,8 +503,31 @@ public sealed partial class EditorWindow : Window
         Dispatcher.UIThread.Post(() => { input.Focus(); input.SelectAll(); });
     }
 
+    private ExportOptions _exportOptions = ExportOptions.Load();
+    private ExportPanel? _exportPanel;
+    private Button? _resolutionButton;
+
+    private void ShowResolution(bool open)
+    {
+        if (_resolutionButton is not null)
+            _resolutionButton.Content = ExportOptions.ResolutionName(_exportOptions.ResolutionStep).ToUpperInvariant() + (open ? " ▴" : " ▾");
+    }
+
+    internal void ToggleExportPanel()
+    {
+        if (_exportPanel is { IsOpen: true }) { _exportPanel.Close(); return; }
+        if (_resolutionButton is null) return;
+        Pause();
+        _exportPanel = new ExportPanel(_overlay, _exportOptions, _timeline.TotalMs,
+            changed: next => { _exportOptions = next; next.Save(); ShowResolution(true); },
+            closed: () => ShowResolution(false));
+        _exportPanel.Show(_resolutionButton);
+        ShowResolution(true);
+    }
+
     private async Task AskExport()
     {
+        _exportPanel?.Close();
         CommitPending();
         StopRecording();
         if (_timeline.Clips.Count == 0) { Say("Add a video first"); return; }
@@ -526,9 +556,10 @@ public sealed partial class EditorWindow : Window
         var progress = new Progress<double>(p => { bar.Value = p; percent.Text = $"{p * 100:0}%"; });
         var timeline = _timeline;
         var portrait = _portrait;
+        var options = _exportOptions;
         try
         {
-            await Task.Run(() => Exporter.ExportAsync(timeline, portrait, path, progress, cancel.Token));
+            await Task.Run(() => Exporter.ExportAsync(timeline, portrait, path, progress, cancel.Token, options));
             sheet.Close();
             new Sheet(_overlay, "Video saved")
                 .Message(path)
