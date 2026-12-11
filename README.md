@@ -53,6 +53,11 @@ The preview and the export are drawn by the same compositor. Video is decoded an
 Projects are folders under `~/.local/share/HIMAGINE/projects/`, each with a `project.json` in the same shape the
 Android app writes. They refer to your media files where they are.
 
+## App icon
+
+The logo is `branding/himagine_logo.svg`. `branding/make-icons.py` builds every desktop and Android icon from it, in the
+same tile design as HENGINE's icon.
+
 ## Building and running
 
 HLIB and XIME must be checked out at `../../libraries/open-source/` relative to this repository.

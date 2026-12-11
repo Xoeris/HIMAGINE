@@ -4,6 +4,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using HIMAGINE.Shared;
 
 namespace HIMAGINE.Editor;
@@ -150,6 +152,11 @@ public sealed partial class EditorWindow
     private Control BuildToolbar()
     {
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        tools.Children.Add(new Image
+        {
+            Source = new Bitmap(AssetLoader.Open(new Uri("avares://HIMAGINE/Assets/app-icon.png"))),
+            Width = 26, Height = 26, Margin = new Thickness(0, 0, 6, 0),
+        });
         tools.Children.Add(Ui.IconButton("home", "Home", OpenHome));
         tools.Children.Add(Divider());
         void Mode(StageView.ToolKind kind, string icon, string tip)

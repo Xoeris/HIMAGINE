@@ -47,6 +47,7 @@ public sealed partial class EditorWindow : Window
         MinWidth = 1000;
         MinHeight = 640;
         Background = Ui.Bg;
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://HIMAGINE/Assets/app-icon.png")));
 
         _id = Program.ProjectId ?? Library.NewId();
         var existing = _library.Load(_id);
