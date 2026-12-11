@@ -55,7 +55,7 @@ Android app writes. They refer to your media files where they are.
 
 ## App icon
 
-The logo is `branding/himagine_logo.svg`. `branding/make-icons.py` builds every desktop and Android icon from it, in the
+The wordmark is `branding/himagine_wordmark.svg`, drawn in the lettering of HENGINE's. The logo is `branding/himagine_logo.svg`. `branding/make-icons.py` builds every desktop and Android icon from it, in the
 same tile design as HENGINE's icon.
 
 ## Building and running

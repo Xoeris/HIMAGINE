@@ -23,7 +23,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/Icons/*.svg" />
     <AvaloniaResource Include="Assets/app-icon.png" />
-    <AvaloniaResource Include="Assets/logo-mark.png" />
+    <AvaloniaResource Include="Assets/wordmark.png" />
   </ItemGroup>
 
   <ItemGroup>

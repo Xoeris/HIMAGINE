@@ -51,7 +51,13 @@ public sealed class HubWindow : Window
         _content.Children.Clear();
         var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         heading.Children.Add(new Image { Source = _logo, Width = 52, Height = 52 });
-        heading.Children.Add(Ui.Label("HIMAGINE", 30, Ui.Bright, bold: true));
+        var wordmark = new Image
+        {
+            Source = new Bitmap(AssetLoader.Open(new Uri("avares://HIMAGINEHub/Assets/wordmark.png"))),
+            Height = 30, VerticalAlignment = VerticalAlignment.Center,
+        };
+        RenderOptions.SetBitmapInterpolationMode(wordmark, BitmapInterpolationMode.HighQuality);
+        heading.Children.Add(wordmark);
         _content.Children.Add(heading);
         var start = Ui.Pill("+  New video", () => Open("--project", Library.NewId(), "--new"), primary: true);
         start.FontSize = 16;
