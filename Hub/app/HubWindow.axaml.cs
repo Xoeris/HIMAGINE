@@ -34,6 +34,7 @@ public sealed partial class HubWindow : Window
         var version = typeof(HubWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         EditorName.Text = $"HIMAGINE Editor {version}";
         AboutVersion.Text = $"Version {version}";
+        ViewMenu.Items.Add(Xoeris.Shared.GlassBlur.Menu());
         AboutLibrary.Text = $"Projects are kept in {_library.Root}";
         // Coming back from the editor shows what it saved.
         Activated += (_, _) => { Reload(); _drift.Start(); };
