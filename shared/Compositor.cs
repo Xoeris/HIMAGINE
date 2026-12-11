@@ -17,7 +17,7 @@ public sealed class Compositor : IDisposable
 
     /// <summary>Last pictures of items that a transition comes from.</summary>
     private readonly Dictionary<string, SKImage> _frozen = new();
-    private static readonly Lazy<SKRuntimeEffect>[] TransitionEffects = Enumerable.Range(Transition.Fade, Transition.Blackhole)
+    private static readonly Lazy<SKRuntimeEffect>[] TransitionEffects = Enumerable.Range(Transition.Fade, Transition.Slicer)
         .Select(effect => new Lazy<SKRuntimeEffect>(() => SKRuntimeEffect.CreateShader(Transition.Sksl(effect), out var error)
             ?? throw new InvalidOperationException("Transition shader: " + error))).ToArray();
 
@@ -189,7 +189,7 @@ public sealed class Compositor : IDisposable
     {
         var scale = Draft && Math.Min(Width, Height) >= 720 ? 3 : 1;
         int width = Width / scale, height = Height / scale;
-        var shader = TransitionEffects[Math.Clamp(effect, Transition.Fade, Transition.Blackhole) - 1].Value;
+        var shader = TransitionEffects[Math.Clamp(effect, Transition.Fade, Transition.Slicer) - 1].Value;
         var v = Transition.Uniforms(effect, progress, width, height);
         var uniforms = new SKRuntimeEffectUniforms(shader)
         {

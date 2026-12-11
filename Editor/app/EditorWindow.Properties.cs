@@ -153,7 +153,7 @@ public sealed partial class EditorWindow
     }
 
     /// <summary>In HLIB.Imaging.Transition's order.</summary>
-    private static readonly string[] EffectNames = { "None", "Fade", "Slide", "Blur", "Zoom", "Blackhole" };
+    private static readonly string[] EffectNames = { "None", "Fade", "Slide", "Blur", "Zoom", "Blackhole", "Slicer" };
 
     /// <summary>The menu behind a transition button on the timeline: the transition into the item after the cut.</summary>
     private void ShowTransitions(long id)

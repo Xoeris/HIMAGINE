@@ -580,7 +580,7 @@ class EditorActivity : AppCompatActivity() {
             }
         }
         // In HLIB.Imaging.Transition's order.
-        listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole").forEachIndexed { i, name ->
+        listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole", "Slicer").forEachIndexed { i, name ->
             row.addView(TextView(this).apply {
                 text = name
                 gravity = Gravity.CENTER

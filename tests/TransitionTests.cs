@@ -21,6 +21,7 @@ public class TransitionTests
     [InlineData(Transition.Blur)]
     [InlineData(Transition.Zoom)]
     [InlineData(Transition.Blackhole)]
+    [InlineData(Transition.Slicer)]
     public void EveryEffectDrawsAndEndsOnTheItem(int effect)
     {
         var path = Path.Combine(Path.GetTempPath(), $"himagine-fx-{effect}.png");
