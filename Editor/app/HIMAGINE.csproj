@@ -35,4 +35,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)../../../../../libraries/open-source/XIME/linux/XIME/XIME.UI/LinearProgressBar.cs" Link="XIME/LinearProgressBar.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\ui\GlassBlur.cs" Link="GlassBlur.cs" />
+  </ItemGroup>
 </Project>
