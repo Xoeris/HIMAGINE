@@ -29,7 +29,7 @@
                 <Separator/>
                 <MenuItem Header="Exit" Click="Exit_Click"/>
               </MenuItem>
-              <MenuItem Header="_View">
+              <MenuItem Name="ViewMenu" Header="_View">
                 <MenuItem Header="Projects" Click="Nav_Click" CommandParameter="Projects"/>
                 <MenuItem Header="Editor" Click="Nav_Click" CommandParameter="Editor"/>
                 <MenuItem Header="Templates" Click="Nav_Click" CommandParameter="Templates"/>

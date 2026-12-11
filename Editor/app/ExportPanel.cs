@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -69,32 +70,11 @@ internal sealed class ExportPanel
         column.Children.Add(_size);
         Refresh();
 
-        // Avalonia has no backdrop filter, so the glass is a picture of the window, blurred, behind a dark tint.
         var height = Math.Max(100, _host.Bounds.Height - top - 8); // the most the panel can need
-        var snapshot = new RenderTargetBitmap(new PixelSize((int)_host.Bounds.Width, (int)_host.Bounds.Height));
-        snapshot.Render(_host);
-        const double spill = 40; // keeps the blurred picture's soft edges outside the panel
-        var picture = new Image
-        {
-            Source = new CroppedBitmap(snapshot, new PixelRect((int)Math.Max(0, left - spill), (int)Math.Max(0, top - spill),
-                (int)Math.Min(PanelWidth + spill * 2, _host.Bounds.Width - Math.Max(0, left - spill)),
-                (int)Math.Min(height + spill * 2, _host.Bounds.Height - Math.Max(0, top - spill)))),
-            Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 36 },
-        };
-        var behind = new Canvas();
-        picture.Width = ((CroppedBitmap)picture.Source).Size.Width;
-        picture.Height = ((CroppedBitmap)picture.Source).Size.Height;
-        Canvas.SetLeft(picture, Math.Max(0, left - spill) - left);
-        Canvas.SetTop(picture, Math.Max(0, top - spill) - top);
-        behind.Children.Add(picture);
-
-        var glass = new Panel();
-        glass.Children.Add(behind);
-        glass.Children.Add(new Border { Background = Brush.Parse("#B8202022") });
-        glass.Children.Add(new ScrollViewer { Content = column });
+        var surface = new Border { Background = Brush.Parse("#202022"), CornerRadius = new CornerRadius(16), ClipToBounds = true, Child = new ScrollViewer { Content = column } };
         var card = new Border
         {
-            Child = new Border { Child = glass, CornerRadius = new CornerRadius(16), ClipToBounds = true },
+            Child = surface,
             Width = PanelWidth, MaxHeight = height, CornerRadius = new CornerRadius(16),
             BorderBrush = Brush.Parse("#30FFFFFF"), BorderThickness = new Thickness(1), BoxShadow = BoxShadows.Parse("0 12 40 0 #A0000000"),
         };
@@ -109,6 +89,7 @@ internal sealed class ExportPanel
         _layer.Children.Add(shade);
         _layer.Children.Add(card);
         _host.Children.Add(_layer);
+        Dispatcher.UIThread.Post(() => Xoeris.Shared.GlassBlur.Apply(surface), DispatcherPriority.Loaded);
     }
 
     public void Close()
