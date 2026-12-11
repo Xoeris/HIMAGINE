@@ -1,0 +1,137 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:dt="using:Avalonia.Markup.Xaml.Templates">
+  <!-- Caption buttons, menus and popups as HENGINE draws them. -->
+  <Styles.Resources>
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#333333"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#2D3139"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#252830"/>
+    <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundPointerOver" Color="#2D3139"/>
+    <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#2D3139"/>
+    <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#333333"/>
+    <SolidColorBrush x:Key="ToolTipBackground" Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#333333"/>
+    <SolidColorBrush x:Key="ToolTipForeground" Color="#ECECEC"/>
+    <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
+
+    <ControlTheme x:Key="{x:Type chrome:WindowDrawnDecorations}" TargetType="chrome:WindowDrawnDecorations">
+        <Setter Property="DefaultTitleBarHeight" Value="38" />
+        <Setter Property="DefaultFrameThickness" Value="0" />
+        <Setter Property="DefaultShadowThickness" Value="0" />
+        <Setter Property="Template">
+          <dt:WindowDrawnDecorationsTemplate>
+            <chrome:WindowDrawnDecorationsContent>
+              <chrome:WindowDrawnDecorationsContent.Underlay>
+                <Panel x:Name="PART_UnderlayWrapper">
+                  <Border x:Name="PART_WindowBorder"
+                          Background="{DynamicResource SystemControlTransparentBrush}"
+                          BorderThickness="{TemplateBinding FrameThickness}"
+                          BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                          IsHitTestVisible="False" />
+                  <Panel x:Name="PART_TitleBar" VerticalAlignment="Top"
+                         Height="{TemplateBinding TitleBarHeight}"
+                         Background="{DynamicResource TitleBarBackgroundBrush}"
+                         IsVisible="{TemplateBinding HasTitleBar}"
+                         WindowDecorationProperties.ElementRole="TitleBar" />
+                </Panel>
+              </chrome:WindowDrawnDecorationsContent.Underlay>
+              <chrome:WindowDrawnDecorationsContent.Overlay>
+                <Panel x:Name="PART_OverlayWrapper">
+                  <StackPanel x:Name="PART_OverlayPanel"
+                              VerticalAlignment="Top"
+                              HorizontalAlignment="Right"
+                              Height="{TemplateBinding TitleBarHeight}"
+                              IsVisible="{TemplateBinding HasTitleBar}"
+                              Orientation="Horizontal"
+                              Spacing="2"
+                              TextElement.FontSize="10">
+                    <Button x:Name="PART_MinimizeButton" Height="{TemplateBinding TitleBarHeight}" VerticalAlignment="Stretch"
+                            Theme="{StaticResource FluentDrawnCaptionButton}"
+                            WindowDecorationProperties.ElementRole="MinimizeButton">
+                      <Viewbox Width="11" Margin="2">
+                        <Path Stretch="UniformToFill"
+                              Fill="{DynamicResource CaptionButtonForeground}"
+                              Data="M2048 1229v-205h-2048v205h2048z" />
+                      </Viewbox>
+                    </Button>
+                    <Button x:Name="PART_MaximizeButton" Height="{TemplateBinding TitleBarHeight}" VerticalAlignment="Stretch"
+                            Theme="{StaticResource FluentDrawnCaptionButton}"
+                            WindowDecorationProperties.ElementRole="MaximizeButton">
+                      <Panel>
+                        <Viewbox Width="11" Margin="2"
+                                 IsVisible="{Binding $parent[Window].WindowState, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static WindowState.Maximized}}">
+                          <Viewbox.RenderTransform>
+                            <RotateTransform Angle="-90" />
+                          </Viewbox.RenderTransform>
+                          <Path Stretch="UniformToFill"
+                                Fill="{DynamicResource CaptionButtonForeground}"
+                                Data="M2048 2048v-2048h-2048v2048h2048zM1843 1843h-1638v-1638h1638v1638z" />
+                        </Viewbox>
+                        <Viewbox Width="11" Margin="2"
+                       IsVisible="{Binding $parent[Window].WindowState, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static WindowState.Maximized}}">
+                <Path Stretch="UniformToFill" Stroke="{DynamicResource CaptionButtonForeground}" StrokeThickness="1"
+                      Data="M0,3 L9,3 L9,12 L0,12 Z M3,3 L3,0 L12,0 L12,9 L9,9" />
+              </Viewbox>
+                      </Panel>
+                    </Button>
+                    <Button x:Name="PART_CloseButton" Height="{TemplateBinding TitleBarHeight}" VerticalAlignment="Stretch"
+                            Theme="{StaticResource FluentDrawnCaptionButton}"
+                            WindowDecorationProperties.ElementRole="CloseButton">
+                      <Viewbox Width="11" Margin="2">
+                        <Path Stretch="UniformToFill"
+                              Fill="{DynamicResource CaptionButtonForeground}"
+                              Data="M1169 1024l879 -879l-145 -145l-879 879l-879 -879l-145 145l879 879l-879 879l145 145l879 -879l879 879l145 -145z" />
+                      </Viewbox>
+                    </Button>
+                  </StackPanel>
+                </Panel>
+              </chrome:WindowDrawnDecorationsContent.Overlay>
+              <chrome:WindowDrawnDecorationsContent.FullscreenPopover>
+                <Panel Height="{TemplateBinding DefaultTitleBarHeight}"
+                       VerticalAlignment="Top"
+                       Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                       WindowDecorationProperties.ElementRole="TitleBar">
+                  <TextBlock Text="{TemplateBinding Title}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" />
+                  <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="2" TextElement.FontSize="10">
+                    <Button x:Name="PART_PopoverCloseButton"
+                            Theme="{StaticResource FluentDrawnCaptionButton}"
+                            WindowDecorationProperties.ElementRole="CloseButton">
+                      <Viewbox Width="11" Margin="2">
+                        <Path Stretch="UniformToFill"
+                              Fill="{DynamicResource CaptionButtonForeground}"
+                              Data="M1169 1024l879 -879l-145 -145l-879 879l-879 -879l-145 145l879 879l-879 879l145 145l879 -879l879 879l145 -145z" />
+                      </Viewbox>
+                    </Button>
+                  </StackPanel>
+                </Panel>
+              </chrome:WindowDrawnDecorationsContent.FullscreenPopover>
+            </chrome:WindowDrawnDecorationsContent>
+          </dt:WindowDrawnDecorationsTemplate>
+        </Setter>
+      </ControlTheme>
+  </Styles.Resources>
+
+  <Style Selector="MenuItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="4"/>
+  </Style>
+  <!-- Title bar menus: a compact pill, not a full-height block. -->
+  <Style Selector="Menu > MenuItem">
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Padding" Value="10,0"/>
+  </Style>
+  <Style Selector="Menu > MenuItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="Margin" Value="1,0"/>
+  </Style>
+  <Style Selector="Menu > MenuItem /template/ TextBlock#PART_InputGestureText, Menu > MenuItem /template/ Panel#CheckHost">
+    <Setter Property="IsVisible" Value="False"/>
+  </Style>
+  <Style Selector="Menu > MenuItem /template/ Popup#PART_Popup">
+    <Setter Property="Placement" Value="BottomEdgeAlignedLeft"/>
+    <Setter Property="VerticalOffset" Value="3"/>
+  </Style>
+</Styles>

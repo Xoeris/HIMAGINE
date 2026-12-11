@@ -84,4 +84,9 @@ for density, factor in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdp
     png(background, int(108 * factor), folder / "ic_launcher_background.png")
     png(foreground, int(108 * factor), folder / "ic_launcher_foreground.png")
     png(monochrome, int(108 * factor), folder / "ic_launcher_monochrome.png")
+# The mark alone, trimmed, for the title bar's wordmark.
+for app in ("Editor", "Hub"):
+    mark = root / app / "app/Assets/logo-mark.png"
+    png(svg(f'<g fill="#FFDE00">{LOGO}</g>'), 256, mark)
+    subprocess.run(["magick", str(mark), "-trim", "+repage", str(mark)], check=True)
 print("icons written")

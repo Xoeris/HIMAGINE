@@ -7,11 +7,14 @@
     <AssemblyName>HIMAGINEHub</AssemblyName>
     <RootNamespace>HIMAGINE.Hub</RootNamespace>
     <Product>HIMAGINE Hub</Product>
+    <!-- Drawing our own title bar on Linux is still marked experimental in Avalonia. -->
+    <NoWarn>$(NoWarn);AVALONIA_X11_CSD</NoWarn>
     <ApplicationIcon>../../branding/himagine.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets/app-icon.png" />
+    <AvaloniaResource Include="Assets/logo-mark.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +29,8 @@
     <Compile Include="../../Editor/app/Ui.cs" Link="Ui.cs" />
     <Compile Include="../../Editor/app/Sheet.cs" Link="Sheet.cs" />
     <Compile Include="../../Editor/app/SvgIcon.cs" Link="SvgIcon.cs" />
+    <Compile Include="../../Editor/app/TitleBar.cs" Link="TitleBar.cs" />
+    <AvaloniaXaml Include="../../Editor/app/Chrome.axaml" Link="Chrome.axaml" />
   </ItemGroup>
 
   <ItemGroup>
