@@ -26,7 +26,7 @@ public sealed partial class EditorWindow
     private readonly TextBlock _sizeLabel = Ui.Label("", 11, Ui.Muted);
     private readonly SvgIcon _playIcon = new() { Icon = "play", Width = 18, Height = 18, Foreground = Ui.Bright };
     private readonly CheckBox _loop = new() { Content = "Loop", FontSize = 12 };
-    private readonly Slider _timeZoom = new() { Minimum = 8, Maximum = 300, Value = 90, Width = 180 };
+    private readonly XIME.UI.LinearProgressBar _timeZoom = new() { Minimum = 8, Maximum = 300, Value = 90, Width = 180 };
     private readonly Dictionary<StageView.ToolKind, Button> _toolButtons = new();
     private Button _recordButton = null!, _snapButton = null!;
     private Grid _middle = null!;
