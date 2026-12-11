@@ -62,6 +62,8 @@ internal sealed class TimelineView : Control
     /// <summary>A layer or sound was dragged: its id, new start and new length.</summary>
     public event Action<long, long, long>? Retimed;
     public event Action<long>? EyeClicked;
+    /// <summary>The + between two clips or layers was clicked: the id of the one after it.</summary>
+    public event Action<long>? TransitionClicked;
     /// <summary>A speaker switch: the item's id, or null for the main video row.</summary>
     public event Action<long?>? SpeakerClicked;
 
@@ -132,6 +134,22 @@ internal sealed class TimelineView : Control
         return new Rect(XOf(start), Ruler + row * RowHeight - _scrollY + 3, Math.Max(4, length / 1000.0 * _pixelsPerSecond), RowHeight - 6);
     }
 
+    /// <summary>The + buttons where one clip or layer hands over to the next.</summary>
+    private IEnumerable<(long Id, Rect Button, bool Set)> Joins(List<Row> rows)
+    {
+        for (var i = 0; i < rows.Count; i++)
+            foreach (var bar in rows[i].Bars)
+            {
+                var clip = _timeline.Clips.FirstOrDefault(c => c.Id == bar.Id);
+                var layer = _timeline.Layers.FirstOrDefault(l => l.Id == bar.Id);
+                var follows = clip is not null ? _timeline.Clips[0].Id != clip.Id
+                    : layer is not null && _timeline.Layers.Any(o => o.Id != layer.Id && Math.Abs(o.StartMs + o.DurationMs - layer.StartMs) <= 100);
+                if (!follows) continue;
+                var r = RectOf(bar, i);
+                yield return (bar.Id, new Rect(r.X - 8, r.Center.Y - 8, 16, 16), (clip?.Fx ?? layer?.Fx) is { Length: 3 } fx && fx[0] != 0);
+            }
+    }
+
     private static void Draw(DrawingContext context, string text, double size, IBrush brush, Point at, double maxWidth)
     {
         if (maxWidth < 10) return;
@@ -187,6 +205,14 @@ internal sealed class TimelineView : Control
                                 context.FillRectangle(Brush.Parse("#F5D76E"), new Rect(-3, -3, 6, 6));
                         }
                     }
+            using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))
+                foreach (var (_, button, set) in Joins(rows))
+                {
+                    context.DrawRectangle(set ? Brush.Parse("#FFD600") : Brushes.White, null, button, 4, 4);
+                    var pen = new Pen(Brushes.Black, 2);
+                    context.DrawLine(pen, new Point(button.X + 4, button.Center.Y), new Point(button.Right - 4, button.Center.Y));
+                    context.DrawLine(pen, new Point(button.Center.X, button.Y + 4), new Point(button.Center.X, button.Bottom - 4));
+                }
         }
         context.FillRectangle(Ui.Card, new Rect(0, 0, width, Ruler));
         Draw(context, "Layer Name", 11, Ui.Muted, new Point(NameX, 8), 100);
@@ -229,6 +255,11 @@ internal sealed class TimelineView : Control
             else if (at.X >= SpeakerX - 3 && at.X < TagX - 3 && row.Audible is not null) SpeakerClicked?.Invoke(row.Id);
             // The main video's row stands for the clip under the playhead.
             else Select(row.Id ?? _timeline.ClipAt(Position)?.Clip.Id);
+            return;
+        }
+        if (at.Y > Ruler && Joins(rows).Where(j => j.Button.Contains(at)).Select(j => (long?)j.Id).FirstOrDefault() is { } join)
+        {
+            TransitionClicked?.Invoke(join);
             return;
         }
         e.Pointer.Capture(this);

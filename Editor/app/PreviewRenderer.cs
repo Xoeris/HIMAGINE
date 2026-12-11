@@ -53,7 +53,7 @@ internal sealed class PreviewRenderer : IDisposable
                 {
                     compositor?.Dispose();
                     bitmap?.Dispose();
-                    compositor = new Compositor(w, h);
+                    compositor = new Compositor(w, h) { Draft = true };
                     bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
                 }
                 using var canvas = new SKCanvas(bitmap);

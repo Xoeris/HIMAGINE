@@ -5,12 +5,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HIMAGINE.Shared</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Hlib>$(MSBuildThisFileDirectory)../../../../libraries/open-source/HLIB</Hlib>
     <XimeMotion>$(MSBuildThisFileDirectory)../../../../libraries/open-source/XIME/native/motion</XimeMotion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(Hlib)/bindings/dotnet/HLIB.Imaging.Transition/Transition.cs" Link="HLIB/Transition.cs" />
+  </ItemGroup>
+
+  <!-- Transitions are HLIB.Imaging.Transition, built from its C++ source. -->
+  <Target Name="BuildHlibTransition" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <MakeDir Directories="$(MSBuildThisFileDirectory)obj/hlib" />
+    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/imaging/include&quot; &quot;$(Hlib)/imaging/transition/src/Transition.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_transition.so&quot;" />
+    <ItemGroup>
+      <None Include="$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_transition.so" Link="libhlib_imaging_transition.so" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <!-- Smooth slow motion uses XIME's frame interpolation, built from its C source. -->
   <Target Name="BuildXimeMotion" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux')) And Exists('$(XimeMotion)/build.sh')">

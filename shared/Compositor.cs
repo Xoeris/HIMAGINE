@@ -1,3 +1,4 @@
+using HLIB.Imaging;
 using SkiaSharp;
 
 namespace HIMAGINE.Shared;
@@ -13,6 +14,15 @@ public sealed class Compositor : IDisposable
 
     private readonly Dictionary<long, (string Key, FrameStream Stream, SlowMotion Slow)> _videos = new();
     private readonly Dictionary<string, SKBitmap?> _pictures = new();
+
+    /// <summary>Last pictures of items that a transition comes from.</summary>
+    private readonly Dictionary<string, SKImage> _frozen = new();
+    private static readonly Lazy<SKRuntimeEffect>[] TransitionEffects = Enumerable.Range(Transition.Fade, Transition.Blackhole)
+        .Select(effect => new Lazy<SKRuntimeEffect>(() => SKRuntimeEffect.CreateShader(Transition.Sksl(effect), out var error)
+            ?? throw new InvalidOperationException("Transition shader: " + error))).ToArray();
+
+    /// <summary>Set by the preview: transitions are worked out at a third of the size so they keep up with playback.</summary>
+    public bool Draft { get; init; }
 
     public int Width { get; }
     public int Height { get; }
@@ -64,25 +74,28 @@ public sealed class Compositor : IDisposable
         {
             var transform = preview?.Id == clip.Id ? preview.Value.Transform : clip.TransformAt(offset);
             // Split halves share a stream, so playing across the cut does not restart the decoder.
-            DrawVideo(canvas, 0, clip.Uri, (clip.SourceInMs + offset * (double)clip.Speed) / 1000.0, transform, clip.Smooth && clip.Speed < 1);
+            var index = 0;
+            while (index < t.Clips.Count - 1 && t.Clips[index].Id != clip.Id) index++;
+            var previous = index > 0 ? t.Clips[index - 1] : null;
+            WithEffects(canvas, clip.Fx, offset, clip.DurationMs,
+                target => DrawVideo(target, 0, clip.Uri, (clip.SourceInMs + offset * (double)clip.Speed) / 1000.0, transform, clip.Smooth && clip.Speed < 1),
+                () => previous is null ? null : Frozen($"{previous.Uri}|{previous.SourceAt(previous.DurationMs - 1)}|{previous.TransformAt(previous.DurationMs - 1)}",
+                    target => DrawStill(target, previous.Uri, previous.SourceAt(previous.DurationMs - 1) / 1000.0, previous.TransformAt(previous.DurationMs - 1))));
             used.Add(0);
         }
         foreach (var l in t.Layers)
         {
             if (l.Hidden || ms < l.StartMs || ms >= l.StartMs + l.DurationMs) continue;
             var transform = preview?.Id == l.Id ? preview.Value.Transform : l.Transform;
-            switch (l.Kind)
-            {
-                case LayerKind.TEXT: DrawText(canvas, l.Text, l.Color, transform); break;
-                case LayerKind.IMAGE:
-                    if (Picture(l.Uri) is { } picture)
-                        Place(canvas, false, picture.Width, picture.Height, transform, (rect, alpha) => DrawBitmap(canvas, picture, rect, alpha));
-                    break;
-                case LayerKind.VIDEO:
-                    DrawVideo(canvas, l.Id, l.Uri, (l.SourceInMs + ms - l.StartMs) / 1000.0, transform, false);
-                    used.Add(l.Id);
-                    break;
-            }
+            if (l.Kind == LayerKind.VIDEO) used.Add(l.Id);
+            var before = t.Layers.FirstOrDefault(o => o.Id != l.Id && !o.Hidden && Math.Abs(o.StartMs + o.DurationMs - l.StartMs) <= 100);
+            WithEffects(canvas, l.Fx, ms - l.StartMs, l.DurationMs,
+                target => DrawLayer(target, l, ms, transform),
+                () => before is null ? null : Frozen($"{before}", target =>
+                {
+                    if (before.Kind == LayerKind.VIDEO) DrawStill(target, before.Uri, (before.SourceInMs + before.DurationMs - 1) / 1000.0, before.Transform);
+                    else DrawLayer(target, before, ms, before.Transform);
+                }));
         }
         if (graded is not null)
         {
@@ -90,6 +103,108 @@ public sealed class Compositor : IDisposable
             DrawVignette(canvas, graded.Vignette);
         }
         foreach (var id in _videos.Keys.Where(k => !used.Contains(k)).ToList()) Drop(id);
+    }
+
+    private void DrawLayer(SKCanvas canvas, Layer l, long ms, Xform transform)
+    {
+        switch (l.Kind)
+        {
+            case LayerKind.TEXT: DrawText(canvas, l.Text, l.Color, transform); break;
+            case LayerKind.IMAGE:
+                if (Picture(l.Uri) is { } picture)
+                    Place(canvas, false, picture.Width, picture.Height, transform, (rect, alpha) => DrawBitmap(canvas, picture, rect, alpha));
+                break;
+            case LayerKind.VIDEO:
+                DrawVideo(canvas, l.Id, l.Uri, (l.SourceInMs + ms - l.StartMs) / 1000.0, transform, false);
+                break;
+        }
+    }
+
+    // ---- transitions ------------------------------------------------------------------------------------------------
+
+    /// <summary>Draws an item, through HLIB.Imaging.Transition while one of its effects is running.</summary>
+    private void WithEffects(SKCanvas canvas, int[]? fx, long offset, long length, Action<SKCanvas> draw, Func<SKImage?> previous)
+    {
+        var phase = fx is { Length: 3 } ? Transition.At(offset, length, fx[0], fx[1], fx[2]) : default;
+        if (phase.Role == Transition.RoleNone)
+        {
+            draw(canvas);
+            return;
+        }
+        using var item = Offscreen(draw);
+        if (phase.Role == Transition.RoleOut) DrawTransition(canvas, item, null, phase.Effect, phase.Progress);
+        else DrawTransition(canvas, phase.Role == Transition.RoleBetween ? previous() : null, item, phase.Effect, phase.Progress);
+    }
+
+    private SKImage Offscreen(Action<SKCanvas> draw)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(SKColors.Transparent);
+        draw(surface.Canvas);
+        return surface.Snapshot();
+    }
+
+    private SKImage Frozen(string key, Action<SKCanvas> draw)
+    {
+        if (_frozen.TryGetValue(key, out var image)) return image;
+        if (_frozen.Count > 8) ClearFrozen();
+        return _frozen[key] = Offscreen(draw);
+    }
+
+    private void ClearFrozen()
+    {
+        foreach (var i in _frozen.Values) i.Dispose();
+        _frozen.Clear();
+    }
+
+    /// <summary>One frame of a video, from its own decoder so the playing one is not moved.</summary>
+    private void DrawStill(SKCanvas canvas, string uri, double sourceSec, Xform transform)
+    {
+        if (Media.Probe(uri) is not { HasVideo: true } info) return;
+        using var stream = new FrameStream(info, Width, Height);
+        if (stream.At(sourceSec) is not var (frame, _, _)) return;
+        Place(canvas, false, info.Width, info.Height, transform, (rect, alpha) => DrawBitmap(canvas, frame, rect, alpha));
+    }
+
+    private void DrawTransition(SKCanvas canvas, SKImage? from, SKImage? to, int effect, float progress)
+    {
+        var scale = Draft && Math.Min(Width, Height) >= 720 ? 3 : 1;
+        int width = Width / scale, height = Height / scale;
+        var shader = TransitionEffects[Math.Clamp(effect, Transition.Fade, Transition.Blackhole) - 1].Value;
+        var v = Transition.Uniforms(effect, progress, width, height);
+        var uniforms = new SKRuntimeEffectUniforms(shader)
+        {
+            ["uSize"] = new[] { (float)width, height },
+            ["uEffect"] = v[0],
+            ["uProgress"] = v[1],
+            ["uHole"] = new[] { v[2], v[3], v[4], v[5] },
+            ["uTime"] = v[6],
+            ["uTint"] = new[] { v[7], v[8], v[9] },
+        };
+        using var empty = from is null || to is null ? Offscreen(_ => { }) : null;
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        var shrink = SKMatrix.CreateScale((float)width / Width, (float)height / Height);
+        using var a = (from ?? empty!).ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling, shrink);
+        using var b = (to ?? empty!).ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling, shrink);
+        var children = new SKRuntimeEffectChildren(shader) { ["uFrom"] = a, ["uTo"] = b };
+        using var result = shader.ToShader(uniforms, children);
+        // Skia runs the shader on one CPU core, so the frame is cut into strips that are drawn side by side.
+        var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var pixels = new SKBitmap(info);
+        var strips = Math.Clamp(Environment.ProcessorCount, 1, height);
+        var start = pixels.GetPixels();
+        Parallel.For(0, strips * 2, i =>
+        {
+            int top = height * i / (strips * 2), bottom = height * (i + 1) / (strips * 2);
+            if (bottom <= top) return;
+            using var strip = SKSurface.Create(info.WithSize(width, bottom - top), start + top * info.RowBytes, info.RowBytes);
+            strip.Canvas.Clear(SKColors.Transparent);
+            strip.Canvas.Translate(0, -top);
+            using var paint = new SKPaint { Shader = result };
+            strip.Canvas.DrawRect(0, 0, width, height, paint);
+        });
+        using var image = SKImage.FromBitmap(pixels);
+        canvas.DrawImage(image, new SKRect(0, 0, Width, Height), new SKSamplingOptions(SKFilterMode.Linear));
     }
 
     private void DrawVideo(SKCanvas canvas, long slot, string uri, double sourceSec, Xform transform, bool smooth)
@@ -231,6 +346,7 @@ public sealed class Compositor : IDisposable
     public void Dispose()
     {
         foreach (var id in _videos.Keys.ToList()) Drop(id);
+        ClearFrozen();
         foreach (var p in _pictures.Values) p?.Dispose();
         _pictures.Clear();
     }

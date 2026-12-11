@@ -10,6 +10,17 @@ public static class Edits
     /// Splits the selected sound or layer at <paramref name="at"/>, or else the main clip there. Null when the
     /// playhead is not far enough inside it.
     /// </summary>
+    /// <summary>[transition from the item before, In, Out], as HLIB.Imaging.Transition ids.</summary>
+    public static Timeline SetEffects(Timeline t, long id, int[] fx) => t with
+    {
+        Clips = t.Clips.Select(c => c.Id == id ? c with { Fx = fx } : c).ToList(),
+        Layers = t.Layers.Select(l => l.Id == id ? l with { Fx = fx } : l).ToList(),
+    };
+
+    /// <summary>The first half of a split keeps the way in, the second the way out.</summary>
+    private static int[]? Head(int[]? fx) => fx is { Length: 3 } ? new[] { fx[0], fx[1], 0 } : null;
+    private static int[]? Tail(int[]? fx) => fx is { Length: 3 } ? new[] { 0, 0, fx[2] } : null;
+
     public static (Timeline Timeline, long RightId)? Split(Timeline t, long? selected, long at)
     {
         var id = t.MaxId + 1;
@@ -27,13 +38,13 @@ public static class Edits
             var offset = at - l.StartMs;
             if (!Inside(offset, l.DurationMs)) return null;
             var right = l with { Id = id, StartMs = at, DurationMs = l.DurationMs - offset, SourceInMs = l.Kind == LayerKind.VIDEO ? l.SourceInMs + offset : 0 };
-            return (t with { Layers = t.Layers.SelectMany(x => x.Id == l.Id ? new[] { l with { DurationMs = offset }, right } : new[] { x }).ToList() }, id);
+            return (t with { Layers = t.Layers.SelectMany(x => x.Id == l.Id ? new[] { l with { DurationMs = offset, Fx = Head(l.Fx) }, right with { Fx = Tail(l.Fx) } } : new[] { x }).ToList() }, id);
         }
         if (t.ClipAt(at) is not var (c, into) || !Inside(into, c.DurationMs)) return null;
-        var left = c with { DurationMs = into, Keys = c.Keys?.Where(k => k.AtMs <= into).ToList() };
+        var left = c with { DurationMs = into, Fx = Head(c.Fx), Keys = c.Keys?.Where(k => k.AtMs <= into).ToList() };
         var rest = c with
         {
-            Id = id, SourceInMs = c.SourceAt(into), DurationMs = c.DurationMs - into,
+            Id = id, SourceInMs = c.SourceAt(into), DurationMs = c.DurationMs - into, Fx = Tail(c.Fx),
             Keys = c.Keys?.Where(k => k.AtMs >= into).Select(k => k with { AtMs = k.AtMs - into }).ToList(),
         };
         return (t with { Clips = t.Clips.SelectMany(x => x.Id == c.Id ? new[] { left, rest } : new[] { x }).ToList() }, id);
