@@ -16,6 +16,13 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
   </ItemGroup>
 
+  <!-- The same widgets as the editor. -->
+  <ItemGroup>
+    <Compile Include="../../Editor/app/Ui.cs" Link="Ui.cs" />
+    <Compile Include="../../Editor/app/Sheet.cs" Link="Sheet.cs" />
+    <Compile Include="../../Editor/app/SvgIcon.cs" Link="SvgIcon.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\shared\HIMAGINE.Shared.csproj" />
   </ItemGroup>

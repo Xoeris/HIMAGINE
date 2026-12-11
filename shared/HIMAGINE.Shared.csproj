@@ -4,8 +4,19 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HIMAGINE.Shared</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <XimeMotion>$(MSBuildThisFileDirectory)../../../../libraries/open-source/XIME/native/motion</XimeMotion>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\libraries\open-source\HLIB\bindings\dotnet\HLIB.Imaging\HLIB.Imaging.csproj" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
   </ItemGroup>
+
+  <!-- Smooth slow motion uses XIME's frame interpolation, built from its C source. -->
+  <Target Name="BuildXimeMotion" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux')) And Exists('$(XimeMotion)/build.sh')">
+    <Exec Command="sh &quot;$(XimeMotion)/build.sh&quot; &quot;$(MSBuildThisFileDirectory)obj/motion&quot;" />
+    <ItemGroup>
+      <None Include="$(MSBuildThisFileDirectory)obj/motion/libxime_motion.so" Link="libxime_motion.so" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>
