@@ -62,7 +62,7 @@ internal sealed class TimelineView : Control
     /// <summary>A layer or sound was dragged: its id, new start and new length.</summary>
     public event Action<long, long, long>? Retimed;
     public event Action<long>? EyeClicked;
-    /// <summary>The + between two clips or layers was clicked: the id of the one after it.</summary>
+    /// <summary>The transition button between two clips or layers was clicked: the id of the one after it.</summary>
     public event Action<long>? TransitionClicked;
     /// <summary>A speaker switch: the item's id, or null for the main video row.</summary>
     public event Action<long?>? SpeakerClicked;
@@ -134,8 +134,8 @@ internal sealed class TimelineView : Control
         return new Rect(XOf(start), Ruler + row * RowHeight - _scrollY + 3, Math.Max(4, length / 1000.0 * _pixelsPerSecond), RowHeight - 6);
     }
 
-    /// <summary>The + buttons where one clip or layer hands over to the next.</summary>
-    private IEnumerable<(long Id, Rect Button, bool Set)> Joins(List<Row> rows)
+    /// <summary>The transition buttons where one clip or layer hands over to the next.</summary>
+    private IEnumerable<(long Id, Rect Button, int Effect)> Joins(List<Row> rows)
     {
         for (var i = 0; i < rows.Count; i++)
             foreach (var bar in rows[i].Bars)
@@ -146,7 +146,7 @@ internal sealed class TimelineView : Control
                     : layer is not null && _timeline.Layers.Any(o => o.Id != layer.Id && Math.Abs(o.StartMs + o.DurationMs - layer.StartMs) <= 100);
                 if (!follows) continue;
                 var r = RectOf(bar, i);
-                yield return (bar.Id, new Rect(r.X - 8, r.Center.Y - 8, 16, 16), (clip?.Fx ?? layer?.Fx) is { Length: 3 } fx && fx[0] != 0);
+                yield return (bar.Id, new Rect(r.X - 10, r.Center.Y - 10, 20, 20), (clip?.Fx ?? layer?.Fx) is { Length: 3 } fx ? fx[0] : 0);
             }
     }
 
@@ -206,12 +206,10 @@ internal sealed class TimelineView : Control
                         }
                     }
             using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))
-                foreach (var (_, button, set) in Joins(rows))
+                foreach (var (_, button, effect) in Joins(rows))
                 {
-                    context.DrawRectangle(set ? Brush.Parse("#FFD600") : Brushes.White, null, button, 4, 4);
-                    var pen = new Pen(Brushes.Black, 2);
-                    context.DrawLine(pen, new Point(button.X + 4, button.Center.Y), new Point(button.Right - 4, button.Center.Y));
-                    context.DrawLine(pen, new Point(button.Center.X, button.Y + 4), new Point(button.Center.X, button.Bottom - 4));
+                    context.DrawRectangle(effect != 0 ? Brush.Parse("#FFD600") : Brushes.White, null, button, 5, 5);
+                    TransitionIcon.Draw(context, effect, button.Deflate(3), Brushes.Black);
                 }
         }
         context.FillRectangle(Ui.Card, new Rect(0, 0, width, Ruler));

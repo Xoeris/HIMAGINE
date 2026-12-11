@@ -155,7 +155,7 @@ public sealed partial class EditorWindow
     /// <summary>In HLIB.Imaging.Transition's order.</summary>
     private static readonly string[] EffectNames = { "None", "Fade", "Slide", "Blur", "Zoom", "Blackhole" };
 
-    /// <summary>The menu behind a + on the timeline: the transition into the item after the cut.</summary>
+    /// <summary>The menu behind a transition button on the timeline: the transition into the item after the cut.</summary>
     private void ShowTransitions(long id)
     {
         var current = _timeline.Clips.FirstOrDefault(c => c.Id == id)?.Fx ?? _timeline.Layers.FirstOrDefault(l => l.Id == id)?.Fx;
@@ -164,7 +164,7 @@ public sealed partial class EditorWindow
         for (var i = 0; i < EffectNames.Length; i++)
         {
             var effect = i;
-            var item = new MenuItem { Header = (fx[0] == i ? "●  " : "     ") + EffectNames[i] };
+            var item = new MenuItem { Header = EffectNames[i] + (fx[0] == i ? "  ●" : ""), Icon = i == 0 ? null : new TransitionIcon(i) };
             item.Click += (_, _) => Edit(Edits.SetEffects(_timeline, id, new[] { effect, fx[1], fx[2] }), id);
             menu.Items.Add(item);
         }

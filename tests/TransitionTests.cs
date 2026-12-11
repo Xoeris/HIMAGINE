@@ -43,6 +43,30 @@ public class TransitionTests
     }
 
     [Fact]
+    public void ATransitionRunsOnBothSidesOfTheCut()
+    {
+        string Picture(string name, SKColor colour)
+        {
+            var path = Path.Combine(Path.GetTempPath(), name);
+            using var bitmap = new SKBitmap(320, 180);
+            bitmap.Erase(colour);
+            using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            using var file = File.Create(path);
+            data.SaveTo(file);
+            return path;
+        }
+        var red = new Layer(1, LayerKind.IMAGE, "red", 0, 4000, Picture("himagine-a.png", SKColors.Red));
+        var blue = new Layer(2, LayerKind.IMAGE, "blue", 4000, 4000, Picture("himagine-b.png", SKColors.Blue), Fx: new[] { Transition.Fade, 0, 0 });
+        var t = Timeline.Empty with { Layers = new[] { red, blue } };
+        using var compositor = new Compositor(320, 180);
+        Assert.True(Middle(compositor, t, 2900) is { Red: > 240, Blue: < 10 });
+        // Half a second before the cut the next picture is already showing through; half a second after, the old one still is.
+        Assert.True(Middle(compositor, t, 3500) is { Red: > 150, Blue: > 20 });
+        Assert.True(Middle(compositor, t, 4500) is { Red: > 20, Blue: > 150 });
+        Assert.True(Middle(compositor, t, 5100) is { Red: < 10, Blue: > 240 });
+    }
+
+    [Fact]
     public void EffectsSurviveSavingAndSplitting()
     {
         var layer = new Layer(1, LayerKind.TEXT, "t", 0, 4000, Text: "hi", Fx: new[] { 0, 5, 3 });

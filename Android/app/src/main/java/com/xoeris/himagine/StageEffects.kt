@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 /** Previews HLIB's transitions on the stage with the same shader the export uses. Needs Android 13; older ones fade. */
 class StageEffects(private val stage: View) {
 
-    /** The last picture of the item a transition comes from: a video frame, or a bitmap. */
+    /** The still picture on the other side of a cut: a video frame, or a bitmap. */
     data class Source(val video: Uri?, val atMs: Long, val bitmap: Bitmap?, val sizing: Placement.Sizing, val transform: Xform) {
         val key get() = listOf(video, atMs, bitmap?.generationId, transform)
     }
@@ -45,12 +45,12 @@ class StageEffects(private val stage: View) {
             view.alpha = if (phase.role == Transition.ROLE_OUT) 1f - phase.progress else phase.progress
             return
         }
-        val from = if (phase.role == Transition.ROLE_BETWEEN) source()?.let(::picture) else null
-        render(view, phase, from)
+        val between = phase.role == Transition.ROLE_BETWEEN || phase.role == Transition.ROLE_BETWEEN_NEXT
+        render(view, phase, if (between) source()?.let(::picture) else null)
     }
 
     @RequiresApi(33)
-    private fun render(view: View, phase: Effects.Phase, from: Bitmap?) {
+    private fun render(view: View, phase: Effects.Phase, still: Bitmap?) {
         // A new shader each time: a RenderEffect keeps a reference to the one it was made from.
         val shader = RuntimeShader(source)
         val values = FloatArray(Transition.UNIFORMS)
@@ -61,8 +61,9 @@ class StageEffects(private val stage: View) {
         shader.setFloatUniform("uHole", values[2], values[3], values[4], values[5])
         shader.setFloatUniform("uTime", values[6])
         shader.setFloatUniform("uTint", values[7], values[8], values[9])
-        val leaving = phase.role == Transition.ROLE_OUT
-        val other = BitmapShader(if (leaving) empty else from ?: empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        // The item on screen is the side being left when it goes out or hands over to the next one.
+        val leaving = phase.role == Transition.ROLE_OUT || phase.role == Transition.ROLE_BETWEEN_NEXT
+        val other = BitmapShader(still ?: empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         shader.setInputShader(if (leaving) "uTo" else "uFrom", other)
         view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, if (leaving) "uFrom" else "uTo"))
     }

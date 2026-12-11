@@ -51,7 +51,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     var onAddClip: (() -> Unit)? = null
     var onAddAudio: (() -> Unit)? = null
     var onAddText: (() -> Unit)? = null
-    /** The + between two clips or layers was tapped: the id of the one after it. */
+    /** The transition button between two clips or layers was tapped: the id of the one after it. */
     var onAddTransition: ((Long) -> Unit)? = null
     /** A layer or sound was dragged: its id, new start and new length. */
     var onItemChanged: ((Long, Long, Long) -> Unit)? = null
@@ -213,30 +213,34 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     }
 
     /** Where one clip or layer hands over to the next. */
-    private class Join(val id: Long, val x: Float, val y: Float, val set: Boolean)
+    private class Join(val id: Long, val x: Float, val y: Float, val effect: Int)
 
     private fun joins(): List<Join> {
         val list = ArrayList<Join>()
         var start = 0L
         timeline.clips.forEachIndexed { i, c ->
-            if (i > 0) list += Join(c.id, xOf(start), videoTop + videoH / 2, c.fx.between != 0)
+            if (i > 0) list += Join(c.id, xOf(start), videoTop + videoH / 2, c.fx.between)
             start += c.durationMs
         }
         for (l in timeline.layers) {
             if (timeline.layers.none { it.id != l.id && abs(it.startMs + it.durationMs - l.startMs) <= 100 }) continue
             val item = items.firstOrNull { it.id == l.id } ?: continue
-            list += Join(l.id, xOf(l.startMs), laneTop(item.lane) + laneH / 2, l.fx.between != 0)
+            list += Join(l.id, xOf(l.startMs), laneTop(item.lane) + laneH / 2, l.fx.between)
         }
         return list
     }
 
-    /** A small + button on the cut; gold once a transition is set. */
+    private val joinIcons = HashMap<Int, TransitionIcon>()
+
+    /** The transition button on a cut: white until one is set, then gold with that effect's icon. */
     private fun drawJoin(canvas: Canvas, j: Join) {
-        val h = 12f * d
+        val h = 13f * d
         rect.set(j.x - h, j.y - h, j.x + h, j.y + h)
-        canvas.drawRoundRect(rect, 6f * d, 6f * d, if (j.set) selHandle else plusBg)
-        canvas.drawLine(j.x - 5f * d, j.y, j.x + 5f * d, j.y, plusFg)
-        canvas.drawLine(j.x, j.y - 5f * d, j.x, j.y + 5f * d, plusFg)
+        canvas.drawRoundRect(rect, 7f * d, 7f * d, if (j.effect != 0) selHandle else plusBg)
+        val icon = joinIcons.getOrPut(j.effect) { TransitionIcon(j.effect).apply { color = Color.BLACK } }
+        val r = 9f * d
+        icon.setBounds((j.x - r).toInt(), (j.y - r).toInt(), (j.x + r).toInt(), (j.y + r).toInt())
+        icon.draw(canvas)
     }
 
     private fun drawRuler(canvas: Canvas) {
