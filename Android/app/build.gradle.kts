@@ -16,6 +16,13 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    buildTypes {
+        debug {
+            // Debug builds get their own app ID, so they install next to the release app.
+            applicationIdSuffix = ".debug"
+        }
+    }
+
     buildFeatures {
         viewBinding = true
     }
