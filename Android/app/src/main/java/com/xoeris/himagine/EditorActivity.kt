@@ -871,12 +871,12 @@ class EditorActivity : AppCompatActivity() {
         }
         if (follows) {
             rows.add(heading("Transition from the one before"))
-            rows.add(effectRow(fx.between) { fx = fx.copy(between = it) })
+            rows.add(effectRow(fx.between, clip?.id ?: layer?.id) { fx = fx.copy(between = it) })
         }
         rows.add(heading(if (follows) "In (not used while a transition is set)" else "In, at the start"))
-        rows.add(effectRow(fx.enter) { fx = fx.copy(enter = it) })
+        rows.add(effectRow(fx.enter, clip?.id ?: layer?.id) { fx = fx.copy(enter = it) })
         rows.add(heading("Out, at the end"))
-        rows.add(effectRow(fx.exit) { fx = fx.copy(exit = it) })
+        rows.add(effectRow(fx.exit, clip?.id ?: layer?.id) { fx = fx.copy(exit = it) })
         Sheet(this, "Effects")
             .content(dialogColumn(*rows.toTypedArray()))
             .button("Cancel")
@@ -894,7 +894,7 @@ class EditorActivity : AppCompatActivity() {
         var fx = clip?.fx ?: layer?.fx ?: return
         pause()
         Sheet(this, "Transition")
-            .content(effectRow(fx.between) { fx = fx.copy(between = it) })
+            .content(effectRow(fx.between, id) { fx = fx.copy(between = it) })
             .button("Cancel")
             .button("OK", primary = true) {
                 if (clip != null) edit(state.copy(clips = state.clips.map { if (it.id == id) it.copy(fx = fx) else it }))
@@ -903,44 +903,46 @@ class EditorActivity : AppCompatActivity() {
             .show()
     }
 
-    /** A swipeable row of square effect previews, each showing the clip's own frame with the effect on it. */
-    private fun effectRow(selected: Int, onPick: (Int) -> Unit): View {
+    /** A grid of square effect previews that play on a loop, each on the clip's own frame. */
+    private fun effectRow(selected: Int, id: Long?, onPick: (Int) -> Unit): View {
         val d = resources.displayMetrics.density
-        val row = LinearLayout(this)
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var chosen = selected
         val tiles = ArrayList<EffectTile>()
+        val columns = 4
         // In HLIB.Imaging.Transition's order.
-        listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole", "Slicer").forEachIndexed { i, name ->
-            val tile = EffectTile(this, i, name).apply {
-                on = i == chosen
-                setOnClickListener { chosen = i; onPick(i); tiles.forEach { t -> t.on = tiles.indexOf(t) == chosen } }
+        val names = listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole", "Slicer")
+        for (start in names.indices step columns) {
+            val line = LinearLayout(this)
+            for (c in 0 until columns) {
+                val i = start + c
+                if (i >= names.size) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                val tile = EffectTile(this, i, names[i]).apply {
+                    on = i == chosen
+                    setOnClickListener { chosen = i; onPick(i); tiles.forEachIndexed { k, t -> t.on = k == chosen } }
+                }
+                tiles.add(tile)
+                line.addView(tile, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            tiles.add(tile)
-            row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+            grid.addView(line, LinearLayout.LayoutParams(-1, -2))
         }
-        val source = selectedClip()?.uri ?: selectedLayer()?.uri
-        val at = selectedClip()?.sourceInMs ?: selectedLayer()?.sourceInMs ?: 0L
+        val source = state.clips.firstOrNull { it.id == id }?.let { it.uri to it.sourceInMs }
+            ?: state.layers.firstOrNull { it.id == id && it.uri != null }?.let { it.uri!! to it.sourceInMs }
         if (source != null) worker.execute {
             val bitmap = runCatching {
                 android.media.MediaMetadataRetriever().use { r ->
-                    r.setDataSource(this, source)
-                    r.getFrameAtTime(at * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    r.setDataSource(this, source.first)
+                    r.getFrameAtTime(source.second * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?.let { f ->
                             val side = minOf(f.width, f.height)
-                            Bitmap.createScaledBitmap(Bitmap.createBitmap(f, (f.width - side) / 2, (f.height - side) / 2, side, side), 160, 160, true)
+                            Bitmap.createScaledBitmap(Bitmap.createBitmap(f, (f.width - side) / 2, (f.height - side) / 2, side, side), 200, 200, true)
                         }
                 }
             }.getOrNull()
             if (bitmap != null) main.post { tiles.forEach { it.frame = bitmap } }
         }
-        row.setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
-        return ReflectLayout(this).apply {
-            setOrientation(ReflectLayout.ORIENTATION_HORIZONTAL)
-            addView(FlowRow(this@EditorActivity).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
-            }, FrameLayout.LayoutParams(-1, -2))
-        }
+        grid.setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+        return grid
     }
 
     /** Speed of the selected video clip: its length on the timeline changes to match. */

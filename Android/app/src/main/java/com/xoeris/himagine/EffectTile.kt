@@ -9,7 +9,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.animation.ValueAnimator
 import android.view.View
+import android.view.animation.LinearInterpolator
 
 /**
  * One square preview in the effect picker, like a CapCut effect tile: the clip's own frame with the effect's look drawn
@@ -24,9 +26,35 @@ class EffectTile(context: Context, private val effect: Int, private val label: S
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * d; textAlign = Paint.Align.CENTER }
-    private val side = (72 * d)
+    private var side = 72 * d
+    /** 0..1 progress of the looping preview: the effect brings the picture in, then it rests. */
+    private var progress = 1f
+    private var animator: ValueAnimator? = null
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((side + 8 * d).toInt(), (side + 26 * d).toInt())
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w).takeIf { it > 0 } ?: (80 * d).toInt()
+        side = width - 8 * d
+        setMeasuredDimension(width, (side + 26 * d).toInt())
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (effect == 0) return
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2200; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener {
+                val t = it.animatedFraction
+                progress = if (t < 0.65f) { val x = t / 0.65f; x * x * (3 - 2 * x) } else 1f
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel(); animator = null
+        super.onDetachedFromWindow()
+    }
 
     private fun blur(src: Bitmap): Bitmap {
         // A cheap blur: shrink and enlarge twice.
@@ -49,30 +77,26 @@ class EffectTile(context: Context, private val effect: Int, private val label: S
             canvas.drawBitmap(src, null, RectF(box.centerX() - w / 2 + dx, box.centerY() - h / 2 + dy,
                 box.centerX() + w / 2 + dx, box.centerY() + h / 2 + dy), p)
         }
+        val p = progress
         when (effect) {
             0 -> { draw(); canvas.drawColor(0x66000000) }
-            1 -> {
-                draw()
-                paint.shader = LinearGradient(box.left, 0f, box.right, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                canvas.drawRect(box, paint); paint.shader = null
+            1 -> draw(p = Paint(paint).apply { alpha = (p * 255).toInt() })
+            2 -> draw(dx = -box.width() * (1 - p))
+            3 -> if (bmp != null) {
+                if (blurred == null) blurred = blur(bmp)
+                draw(zoom = 1.1f); draw(src = blurred, zoom = 1.1f, p = Paint(paint).apply { alpha = ((1 - p) * 255).toInt() })
             }
-            2 -> { draw(dx = -box.width() * 0.32f) }
-            3 -> if (bmp != null) { if (blurred == null) blurred = blur(bmp); draw(src = blurred, zoom = 1.1f) }
-            4 -> draw(zoom = 1.55f)
+            4 -> draw(zoom = 1f + 0.9f * (1 - p), p = Paint(paint).apply { alpha = (minOf(1f, p * 2) * 255).toInt() })
             5 -> {
-                draw()
-                val hole = Path().apply {
-                    addRect(box, Path.Direction.CW)
-                    addCircle(box.centerX(), box.centerY(), box.width() * 0.2f, Path.Direction.CCW)
-                }
-                paint.color = Color.BLACK; canvas.drawPath(hole, paint)
+                val reveal = Path().apply { addCircle(box.centerX(), box.centerY(), box.width() * 0.75f * p, Path.Direction.CW) }
+                canvas.save(); canvas.clipPath(reveal); draw(); canvas.restore()
             }
             6 -> {
                 val strips = 5
                 for (i in 0 until strips) {
                     canvas.save()
                     canvas.clipRect(box.left, box.top + i * box.height() / strips, box.right, box.top + (i + 1) * box.height() / strips)
-                    draw(dx = if (i % 2 == 0) box.width() * 0.2f else -box.width() * 0.2f)
+                    draw(dx = (if (i % 2 == 0) 1 else -1) * box.width() * (1 - p))
                     canvas.restore()
                 }
             }
