@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.text.InputType
@@ -923,6 +924,8 @@ class EditorActivity : AppCompatActivity() {
 
         val app = applicationContext
         val fileName = "HIMAGINE_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
+        val startedAt = SystemClock.elapsedRealtime()
+        val totalFrames = state.totalMs * frameRate / 1000
         Thread {
             val temp = File(cacheDir, fileName)
             val result = runCatching {
@@ -952,7 +955,7 @@ class EditorActivity : AppCompatActivity() {
                 dialog.dismiss()
                 stage.restorePlayers()
                 showFrameAt(timeline.positionMs)
-                result.onSuccess { exported(it) }.onFailure { e ->
+                result.onSuccess { exported(it, SystemClock.elapsedRealtime() - startedAt, totalFrames) }.onFailure { e ->
                     if (e is CancellationException) toast("Export cancelled")
                     else {
                         Log.e("HIMAGINE", "Export failed", e)
@@ -1003,9 +1006,10 @@ class EditorActivity : AppCompatActivity() {
         return uri to "Movies/HIMAGINE/$name"
     }
 
-    private fun exported(result: Pair<Uri?, String>) {
+    private fun exported(result: Pair<Uri?, String>, tookMs: Long, frames: Long) {
         val (uri, where) = result
-        val sheet = Sheet(this, "Video saved").message(where)
+        val speed = if (tookMs > 0) "%.0f fps".format(frames * 1000.0 / tookMs) else "-"
+        val sheet = Sheet(this, "Video saved").message("$where\nExported in ${tookMs / 1000.0} s ($speed)")
         if (uri != null) sheet.button("Share") {
             val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
