@@ -97,6 +97,10 @@ class EditorActivity : AppCompatActivity() {
     private var name = "New project"
     private var saved = false
     private var portrait = false
+    private var ratio = 0f
+
+    /** Width / height of the canvas. */
+    private fun canvasRatio() = if (ratio > 0f) ratio else if (portrait) 9f / 16f else 16f / 9f
 
     private var state = Timeline()
     private val undo = ArrayDeque<Timeline>()
@@ -287,6 +291,7 @@ class EditorActivity : AppCompatActivity() {
         name = project.name
         saved = project.saved
         portrait = project.portrait
+        ratio = project.ratio
         val t = project.timeline
         // A file that was moved or deleted since the last visit is left out instead of breaking the project.
         fun readable(uri: Uri) = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")!!.close() }.isSuccess
@@ -310,7 +315,7 @@ class EditorActivity : AppCompatActivity() {
         // An untouched new draft leaves nothing behind.
         if (!saved && state.isEmpty) { store.delete(projectId); return }
         runCatching {
-            store.save(projectId, Project(name, saved, portrait, state).toJson())
+            store.save(projectId, Project(name, saved, portrait, state, ratio).toJson())
             val first = state.clips.firstOrNull() ?: return
             val frames = timeline.thumbs[first.uri].orEmpty()
             frames.getOrNull((first.sourceInMs / timeline.thumbStepMs).toInt().coerceAtMost(frames.size - 1))?.let { frame ->
@@ -458,6 +463,67 @@ class EditorActivity : AppCompatActivity() {
         val right = c.copy(id = nextId++, sourceInMs = c.sourceAt(offset), durationMs = c.durationMs - offset)
         edit(state.copy(clips = state.clips.toMutableList().apply { set(i, c.copy(durationMs = offset, fx = c.fx.copy(exit = 0))); add(i + 1, right.copy(fx = c.fx.copy(between = 0, enter = 0))) }))
         timeline.selectedId = right.id
+    }
+
+    /** Holds the frame under the playhead for two seconds, as a clip that barely moves through the source. */
+    private fun freezeFrame() {
+        val (i, offset) = clipAt(timeline.positionMs) ?: run { toast("Add a video first"); return }
+        val c = state.clips[i]
+        val still = c.copy(id = nextId++, sourceInMs = c.sourceAt(offset), durationMs = 2000, speed = 0.001f,
+            smooth = false, muted = true, fx = Fx())
+        val clips = state.clips.toMutableList()
+        if (offset >= 100 && c.durationMs - offset >= 100) {
+            val right = c.copy(id = nextId++, sourceInMs = c.sourceAt(offset), durationMs = c.durationMs - offset,
+                fx = c.fx.copy(between = 0, enter = 0))
+            clips[i] = c.copy(durationMs = offset, fx = c.fx.copy(exit = 0))
+            clips.add(i + 1, still)
+            clips.add(i + 2, right)
+        } else clips.add(if (offset < 100) i else i + 1, still)
+        edit(state.copy(clips = clips))
+        timeline.selectedId = still.id
+    }
+
+    /** Copies the clip's sound onto the audio track and silences the clip. */
+    private fun extractAudio() {
+        val c = selectedClip() ?: return
+        if (c.speed != 1f) { toast("Set the speed to 1x first"); return }
+        val start = state.clips.takeWhile { it.id != c.id }.sumOf { it.durationMs }
+        val sound = AudioClip(nextId++, c.uri, c.name, start, c.sourceInMs, c.durationMs, c.sourceDurationMs, c.volume)
+        edit(state.copy(clips = state.clips.map { if (it.id == c.id) it.copy(muted = true) else it },
+            audio = state.audio + sound))
+        timeline.selectedId = sound.id
+    }
+
+    private fun ratioPanel() {
+        var chosen = Editing.aspectCount().let { n -> (0 until n).firstOrNull { Editing.aspectRatio(it) == ratio } ?: 0 }
+        val density = resources.displayMetrics.density
+        val chips = ArrayList<TextView>()
+        fun mark() = chips.forEachIndexed { i, c ->
+            c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+        }
+        val flow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0 until Editing.aspectCount()) {
+            chips.add(TextView(this).apply {
+                text = Editing.aspectName(i)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+                setOnClickListener { chosen = i; mark() }
+                flow.addView(this, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+            })
+        }
+        mark()
+        Sheet(this, "Aspect ratio")
+            .content(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(flow) })
+            .button("Cancel")
+            .button("OK", primary = true) {
+                ratio = Editing.aspectRatio(chosen)
+                fitStage()
+                stage.place()
+                edit(state)
+            }
+            .show()
     }
 
     private fun deleteSelected() {
@@ -986,7 +1052,7 @@ class EditorActivity : AppCompatActivity() {
             visual?.also { it.effects = l.fx.toStudio() }
         }
         val added = addedAudio()
-        val tall = portrait
+        val canvas = canvasRatio()
         val shortSide = exportSettings.shortSide
         val frameRate = exportSettings.frameRate
         val mbps = exportSettings.mbps
@@ -1010,7 +1076,7 @@ class EditorActivity : AppCompatActivity() {
             val temp = File(cacheDir, fileName)
             val result = runCatching {
                 val options = TimelineExporter.Options()
-                val (width, height) = Editing.size(shortSide, tall)
+                val (width, height) = Editing.sizeFor(shortSide, canvas)
                 options.width = width
                 options.height = height
                 options.frameRate = frameRate
@@ -1117,7 +1183,7 @@ class EditorActivity : AppCompatActivity() {
         val w = previewFrame.width
         val h = previewFrame.height
         if (w == 0 || h == 0) return
-        val aspect = if (portrait) 9f / 16f else 16f / 9f
+        val aspect = canvasRatio()
         val stageW = minOf(w.toFloat(), h * aspect).roundToInt()
         val stageH = (stageW / aspect).roundToInt()
         val current = stage.layoutParams
@@ -1295,6 +1361,7 @@ class EditorActivity : AppCompatActivity() {
             tool("Captions", R.drawable.ic_caption) { toast("Captions are coming soon") }
             tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
             tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
+            tool("Ratio", xime.R.drawable.xoeris_fullscreen) { ratioPanel() }
             return
         }
         tool("Back", R.drawable.xoeris_arrow_back) { timeline.selectedId = null }
@@ -1317,6 +1384,8 @@ class EditorActivity : AppCompatActivity() {
             tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
             tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
             tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
+            tool("Freeze", R.drawable.ic_split) { freezeFrame() }
+            tool("Extract audio", R.drawable.xoeris_music) { extractAudio() }
         }
     }
 
