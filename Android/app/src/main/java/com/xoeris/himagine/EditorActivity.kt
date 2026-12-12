@@ -918,6 +918,8 @@ class EditorActivity : AppCompatActivity() {
             .button("Cancel") { cancel.set(true) }
             .show(cancelable = false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Holds the chip at a speed it can keep up for the whole export, instead of boosting and throttling.
+        runCatching { window.setSustainedPerformanceMode(true) }
 
         val app = applicationContext
         val fileName = "HIMAGINE_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
@@ -946,6 +948,7 @@ class EditorActivity : AppCompatActivity() {
                 exportCancel = null
                 if (isDestroyed) return@post
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                runCatching { window.setSustainedPerformanceMode(false) }
                 dialog.dismiss()
                 stage.restorePlayers()
                 showFrameAt(timeline.positionMs)
