@@ -67,6 +67,7 @@ class HubActivity : AppCompatActivity() {
             when (item.itemId) {
                 R.id.nav_projects -> scroll.smoothScrollTo(0, findViewById<View>(R.id.projectSections).top)
                 R.id.nav_edit -> scroll.smoothScrollTo(0, 0)
+                R.id.nav_me -> showSettings()
                 else -> soon(item.title.toString())
             }
             true
@@ -204,6 +205,22 @@ class HubActivity : AppCompatActivity() {
     private fun rippleBg() = TypedValue().let {
         theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
         getDrawable(it.resourceId)
+    }
+
+    private fun showSettings() {
+        val row = android.widget.Switch(this).apply {
+            text = "Splash screen"
+            textSize = 16f
+            isChecked = xime.ui.onboarding.IconSplash.enabled(this@HubActivity)
+            setPadding(dp(24), dp(20), dp(24), dp(12))
+            setOnCheckedChangeListener { _, on -> xime.ui.onboarding.IconSplash.setEnabled(this@HubActivity, on) }
+        }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Settings")
+            .setView(row)
+            .setPositiveButton(android.R.string.ok, null)
+            .setOnDismissListener { footer.setSelectedItemId(R.id.nav_edit) }
+            .show()
     }
 
     private fun soon(what: String) = Toast.makeText(this, "$what is coming soon", Toast.LENGTH_SHORT).show()
