@@ -32,7 +32,7 @@
 
   <!-- XIME's segmented bar, used for every slider and progress bar. Compiled in, so it follows this app's Avalonia. -->
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)../../../../../libraries/open-source/XIME/linux/XIME/XIME.UI/LinearProgressBar.cs" Link="XIME/LinearProgressBar.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../../../../libraries/open-source/XIME/Linux/XIME/XIME.UI/LinearProgressBar.cs" Link="XIME/LinearProgressBar.cs" />
   </ItemGroup>
 
   <ItemGroup>
