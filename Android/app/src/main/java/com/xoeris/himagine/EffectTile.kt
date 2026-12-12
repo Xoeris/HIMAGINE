@@ -146,10 +146,10 @@ class EffectTile(context: Context, private val effect: Int, private val label: S
             paint.style = Paint.Style.FILL
         }
         if (on) {
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f * d; paint.color = 0xFFFFD600.toInt()
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f * d; paint.color = 0xFF38BDF8.toInt()
             canvas.drawRoundRect(box, r, r, paint); paint.style = Paint.Style.FILL
         }
-        text.color = if (on) 0xFFFFD600.toInt() else Color.WHITE
+        text.color = if (on) 0xFF38BDF8.toInt() else Color.WHITE
         canvas.drawText(label, box.centerX(), side + 18 * d, text)
     }
 }

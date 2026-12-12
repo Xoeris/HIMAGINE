@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- HIDE Android Material 3 Brand Palette -->
-    <color name="yellow_primary">#FFD600</color>
+    <color name="yellow_primary">#38BDF8</color>
     <color name="yellow_on_primary">#000000</color>
-    <color name="yellow_primary_variant">#FFB000</color>
+    <color name="yellow_primary_variant">#38BDF8</color>
     <color name="md_theme_dark_background">#0F0F0F</color>
     <color name="md_theme_dark_surface">#0F0F0F</color>
     <color name="md_theme_dark_surfaceVariant">#1A1A1E</color>
@@ -18,4 +18,5 @@
     <color name="editor_export_cyan">#5AC8D8</color>
     <color name="editor_badge_orange">#FF7A1A</color>
     <color name="editor_playhead_white">#FFFFFFFF</color>
+    <color name="xoeris_accent">#FF38BDF8</color>
 </resources>

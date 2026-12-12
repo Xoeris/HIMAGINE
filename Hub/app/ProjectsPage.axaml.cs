@@ -14,7 +14,7 @@ public sealed partial class ProjectsPage : UserControl
     private sealed record Entry(string Id, Project Project, DateTime Modified, long Bytes);
 
     private static readonly IBrush Primary = Brush.Parse("#F0F0F5"), Secondary = Brush.Parse("#8B8B99"),
-        Faint = Brush.Parse("#33333D"), Gold = Brush.Parse("#FFC94A");
+        Faint = Brush.Parse("#33333D"), Gold = Brush.Parse("#38BDF8");
 
     private Library _library = null!;
     private Action<string[]> _open = null!;

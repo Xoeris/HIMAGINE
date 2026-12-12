@@ -79,7 +79,7 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var guides: Snap.Result? = null
 
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFD600"); style = Paint.Style.STROKE
+        color = Color.parseColor("#38BDF8"); style = Paint.Style.STROKE
         strokeWidth = 2f * resources.displayMetrics.density
     }
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

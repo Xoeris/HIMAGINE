@@ -262,7 +262,7 @@ internal sealed class TimelineView : Control
             using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))
                 foreach (var (_, button, effect) in Joins(rows))
                 {
-                    context.DrawRectangle(effect != 0 ? Brush.Parse("#FFD600") : Brushes.White, null, button, 5, 5);
+                    context.DrawRectangle(effect != 0 ? Brush.Parse("#38BDF8") : Brushes.White, null, button, 5, 5);
                     TransitionIcon.Draw(context, effect, button.Deflate(3), Brushes.Black);
                 }
         }

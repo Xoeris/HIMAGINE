@@ -15,12 +15,12 @@ import xime.ui.onboarding.XoerisGuideActivity;
 public class OnboardingActivity extends XoerisGuideActivity {
     @Override
     protected int accent() {
-        return 0xFFB388FF;
+        return 0xFF38BDF8;
     }
 
     @Override
     protected Look look() {
-        return new Look(Edge.FILM, Marks.FRAMES, 8, Typeface.create("sans-serif-condensed", Typeface.NORMAL), 0xFF1A1722);
+        return new Look(Edge.FILM, Marks.FRAMES, 8, Typeface.create("sans-serif-condensed", Typeface.NORMAL), 0xFF141B22);
     }
 
     @Override

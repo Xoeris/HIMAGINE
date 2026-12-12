@@ -96,7 +96,7 @@ public sealed partial class HubWindow : Window
                     new Border
                     {
                         Width = width, Height = height, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2),
-                        BorderBrush = Brush.Parse("#FFC94A"), Background = Brush.Parse("#18140A"),
+                        BorderBrush = Brush.Parse("#38BDF8"), Background = Brush.Parse("#18140A"),
                     },
                 },
             });

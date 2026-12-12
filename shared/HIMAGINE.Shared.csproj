@@ -20,7 +20,7 @@
 
   <Target Name="BuildHlibEditing" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <MakeDir Directories="$(MSBuildThisFileDirectory)obj/hlib" />
-    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/imaging/include&quot; &quot;$(Hlib)/imaging/editing/src/Editing.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_editing.so&quot;" />
+    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/Imaging/include&quot; &quot;$(Hlib)/Imaging/editing/src/Editing.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_editing.so&quot;" />
     <ItemGroup>
       <None Include="$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_editing.so" Link="libhlib_imaging_editing.so" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
@@ -28,7 +28,7 @@
   <!-- Transitions are HLIB.Imaging.Transition, built from its C++ source. -->
   <Target Name="BuildHlibTransition" BeforeTargets="AssignTargetPaths" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <MakeDir Directories="$(MSBuildThisFileDirectory)obj/hlib" />
-    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/imaging/include&quot; &quot;$(Hlib)/imaging/transition/src/Transition.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_transition.so&quot;" />
+    <Exec Command="g++ -std=c++20 -O2 -shared -fPIC -I&quot;$(Hlib)/Imaging/include&quot; &quot;$(Hlib)/Imaging/transition/src/Transition.cpp&quot; -o &quot;$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_transition.so&quot;" />
     <ItemGroup>
       <None Include="$(MSBuildThisFileDirectory)obj/hlib/libhlib_imaging_transition.so" Link="libhlib_imaging_transition.so" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>

@@ -13,7 +13,7 @@ import android.widget.TextView
 import xime.ui.bar.LinearProgressBar
 import xime.ui.dialog.BottomDialog
 
-private val GOLD = Color.parseColor("#FFD600")
+private val GOLD = Color.parseColor("#38BDF8")
 
 /** A blurred glass bottom sheet with a title, any content and a row of buttons. */
 class Sheet(private val activity: Activity, title: String) {

@@ -123,8 +123,8 @@ class EditorActivity : AppCompatActivity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private val gold = Color.parseColor("#FFD600")
-    private val textColors = intArrayOf(-1, 0xFF000000.toInt(), 0xFFFFD600.toInt(), 0xFFFF5252.toInt(),
+    private val gold = Color.parseColor("#38BDF8")
+    private val textColors = intArrayOf(-1, 0xFF000000.toInt(), 0xFF38BDF8.toInt(), 0xFFFF5252.toInt(),
         0xFF40C4FF.toInt(), 0xFF69F0AE.toInt(), 0xFFFF80AB.toInt(), 0xFFB388FF.toInt(), 0xFFFF9100.toInt())
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -488,7 +488,7 @@ class EditorActivity : AppCompatActivity() {
             val chips = ArrayList<TextView>()
             fun mark() = chips.forEachIndexed { i, c ->
                 c.setTextColor(if (i == v[0].toInt()) Color.BLACK else Color.WHITE)
-                c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == v[0].toInt()) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+                c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == v[0].toInt()) 0xFF38BDF8.toInt() else 0x22FFFFFF) }
             }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (i in 0 until Editing.maskCount()) chips.add(TextView(this).apply {
@@ -535,7 +535,7 @@ class EditorActivity : AppCompatActivity() {
         val chips = ArrayList<TextView>()
         fun mark() = chips.forEachIndexed { i, c ->
             c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
-            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFF38BDF8.toInt() else 0x22FFFFFF) }
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until hlib.audio.HlibAudio.voiceCount()) chips.add(TextView(this).apply {
@@ -562,7 +562,7 @@ class EditorActivity : AppCompatActivity() {
         val chips = ArrayList<TextView>()
         fun mark() = chips.forEachIndexed { i, c ->
             c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
-            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFF38BDF8.toInt() else 0x22FFFFFF) }
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until Editing.comboCount()) chips.add(TextView(this).apply {
@@ -738,7 +738,7 @@ class EditorActivity : AppCompatActivity() {
         val chips = ArrayList<TextView>()
         fun mark() = chips.forEachIndexed { i, c ->
             c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
-            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFF38BDF8.toInt() else 0x22FFFFFF) }
         }
         val flow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until Editing.aspectCount()) {
@@ -1039,7 +1039,7 @@ class EditorActivity : AppCompatActivity() {
             c.setTextColor(if (i == filter) Color.BLACK else Color.WHITE)
             c.background = GradientDrawable().apply {
                 cornerRadius = 18 * density
-                setColor(if (i == filter) 0xFFFFD600.toInt() else 0x22FFFFFF)
+                setColor(if (i == filter) 0xFF38BDF8.toInt() else 0x22FFFFFF)
             }
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

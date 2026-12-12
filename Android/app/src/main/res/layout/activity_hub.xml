@@ -130,7 +130,7 @@
                                 android:paddingEnd="8dp"
                                 android:paddingBottom="2dp"
                                 android:text="@string/home_badge"
-                                android:textColor="#FFFFD600"
+                                android:textColor="#FF38BDF8"
                                 android:textSize="11sp" />
 
                             <LinearLayout

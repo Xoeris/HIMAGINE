@@ -33,7 +33,7 @@ class HubActivity : AppCompatActivity() {
 
     private data class Tool(val label: String, val icon: Int)
 
-    private val gold = Color.parseColor("#FFD600")
+    private val gold = Color.parseColor("#38BDF8")
     private val store by lazy { ProjectStore(File(filesDir, "projects")) }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -10,7 +10,7 @@ namespace HIMAGINE.Editor;
 public sealed partial class EditorWindow
 {
     private static readonly float[] Speeds = { 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f };
-    private static readonly uint[] TextColors = { 0xFFFFFFFF, 0xFFFFD600, 0xFFFF5252, 0xFF40C4FF, 0xFF69F0AE, 0xFFE040FB, 0xFF000000 };
+    private static readonly uint[] TextColors = { 0xFFFFFFFF, 0xFF38BDF8, 0xFFFF5252, 0xFF40C4FF, 0xFF69F0AE, 0xFFE040FB, 0xFF000000 };
 
     private readonly StackPanel _properties = new() { Margin = new Thickness(14, 0, 14, 14), Spacing = 6 };
     private readonly TextBlock _propertiesTitle = Ui.Label("Properties", bold: true);

@@ -7,7 +7,7 @@
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F0F5"/>
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8B8B99"/>
     <SolidColorBrush x:Key="TextMutedBrush" Color="#5A5A68"/>
-    <SolidColorBrush x:Key="AccentYellowBrush" Color="#FFC94A"/>
+    <SolidColorBrush x:Key="AccentYellowBrush" Color="#38BDF8"/>
     <SolidColorBrush x:Key="AccentGreenBrush" Color="#6CC24A"/>
     <SolidColorBrush x:Key="BgMainBrush" Color="#1B1B1F"/>
     <SolidColorBrush x:Key="BgCardBrush" Color="#242428"/>
@@ -15,7 +15,7 @@
   <Application.Styles>
     <FluentTheme DensityStyle="Compact">
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#FFC94A" />
+        <ColorPaletteResources x:Key="Dark" Accent="#38BDF8" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector=":is(Control)">
@@ -91,7 +91,7 @@
       <Setter Property="FontWeight" Value="Bold"/>
     </Style>
     <Style Selector="Button.pillYellow:pointerover /template/ Border#Bd">
-      <Setter Property="Background" Value="#FFD770"/>
+      <Setter Property="Background" Value="#64CCFA"/>
     </Style>
     <Style Selector="Button.pillOutline">
       <Setter Property="Background" Value="Transparent"/>

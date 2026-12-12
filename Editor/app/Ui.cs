@@ -8,7 +8,7 @@ namespace HIMAGINE.Editor;
 /// <summary>The colours and few widgets the apps are built from: flat dark panels with a blue accent, after EffectCraft.</summary>
 internal static class Ui
 {
-    public static readonly IBrush Accent = Brush.Parse("#2D8CEB");
+    public static readonly IBrush Accent = Brush.Parse("#38BDF8");
     public static readonly IBrush Hot = Brush.Parse("#3D8FF5");
     public static readonly IBrush Bg = Brush.Parse("#121212");
     public static readonly IBrush Header = Brush.Parse("#1F1F1F");

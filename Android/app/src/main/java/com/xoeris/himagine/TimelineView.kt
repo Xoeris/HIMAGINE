@@ -97,15 +97,15 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val rulerText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt(); textSize = 10f * d; textAlign = Paint.Align.CENTER }
     private val clipBg = fill("#26262B")
     private val sepPaint = Paint().apply { color = Color.parseColor("#0F0F10"); strokeWidth = 2f * d }
-    private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600"); style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
-    private val selHandle = fill("#FFD600")
+    private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#38BDF8"); style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
+    private val selHandle = fill("#38BDF8")
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 10f * d; setShadowLayer(3f, 0f, 1f, Color.BLACK) }
     private val lanePaint = fill("#1C1C20")
     private val laneText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt(); textSize = 12f * d }
     private val plusBg = fill("#FFFFFF")
     private val plusFg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; strokeWidth = 2.5f * d; strokeCap = Paint.Cap.ROUND }
     private val playheadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 2f * d }
-    private val mutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFD600"); textSize = 10f * d }
+    private val mutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#38BDF8"); textSize = 10f * d }
     private val musicPaint = fill("#1F6F5C")
     private val voicePaint = fill("#6A3FA0")
     private val textPaint = fill("#9A5B16")
