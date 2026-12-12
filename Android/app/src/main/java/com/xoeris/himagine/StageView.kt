@@ -275,6 +275,36 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         return timeline.clips.lastOrNull()
     }
 
+    private fun cropOf(c: TimelineClip) = liveCrop?.takeIf { it.first == c.id }?.second ?: c.crop.takeIf { it.size == 4 }
+
+    /** The size of the part of the video that shows. */
+    private fun croppedSize(c: TimelineClip): Pair<Int, Int> {
+        val k = cropOf(c) ?: return mainSize
+        return max(1, (mainSize.first * max(0.05f, 1f - k[0] - k[2])).roundToInt()) to
+            max(1, (mainSize.second * max(0.05f, 1f - k[1] - k[3])).roundToInt())
+    }
+
+    private var liveCrop: Pair<Long, List<Float>?>? = null
+
+    /** Shows a crop while its sliders move; null stops that. */
+    fun previewCrop(id: Long?, crop: List<Float>?) {
+        liveCrop = id?.let { it to crop?.takeIf { c -> c.size == 4 } }
+        place()
+    }
+
+    /** Stretches the video inside its view so that only the kept part fills it. */
+    private fun applyCrop(c: TimelineClip) {
+        val k = cropOf(c)
+        val m = android.graphics.Matrix()
+        if (k != null) {
+            val sx = 1f / max(0.05f, 1f - k[0] - k[2])
+            val sy = 1f / max(0.05f, 1f - k[1] - k[3])
+            m.setScale(sx, sy)
+            m.postTranslate(-k[0] * sx * mainSurface.width, -k[1] * sy * mainSurface.height)
+        }
+        mainSurface.setTransform(m)
+    }
+
     private var live: Pair<Long, Xform>? = null
 
     private fun transformOf(id: Long): Xform? = live?.takeIf { it.first == id }?.second
@@ -289,7 +319,8 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             return box(sizing, s.contentW, s.contentH, transformOf(id)!!)
         }
         val clip = mainClip()?.takeIf { it.id == id } ?: return null
-        return box(Placement.Sizing.FIT, mainSize.first, mainSize.second, transformOf(clip.id)!!)
+        val (w, h) = croppedSize(clip)
+        return box(Placement.Sizing.FIT, w, h, transformOf(clip.id)!!)
     }
 
     private fun apply(view: View, box: Box) {
@@ -339,7 +370,9 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         slowMotion.alpha = 0f
         if (clip != null) {
             val t = transformOf(clip.id)!!
-            box(Placement.Sizing.FIT, mainSize.first, mainSize.second, t)?.let {
+            val (cw, ch) = croppedSize(clip)
+            box(Placement.Sizing.FIT, cw, ch, t)?.let {
+                applyCrop(clip)
                 apply(mainSurface, it)
                 apply(slowMotion, it)
                 mainSurface.alpha = t.opacity

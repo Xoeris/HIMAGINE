@@ -133,6 +133,11 @@ class EditorActivity : AppCompatActivity() {
         importVideos(uris)
     }
 
+    private var replacingId: Long? = null
+    private val pickReplacement = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) replaceClip(uri)
+    }
+
     private val pickMusic = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         keepAccess(uri)
@@ -466,6 +471,100 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /** Holds the frame under the playhead for two seconds, as a clip that barely moves through the source. */
+    private fun cropPanel() {
+        val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
+        val k = FloatArray(4) { clip.crop.getOrElse(it) { 0f } }
+        val names = listOf("Left", "Top", "Right", "Bottom")
+        val rows = ArrayList<View>()
+        for (i in 0 until 4) {
+            rows.add(TextView(this).apply { text = names[i]; textSize = 13f; setTextColor(0xCCFFFFFF.toInt()) })
+            rows.add(progressBar(this, 80, (k[i] * 100).roundToInt(), { "$it%" }, onChange = {
+                k[i] = it / 100f
+                // Never cut both sides so far that nothing is left.
+                val opposite = (i + 2) % 4
+                if (k[i] + k[opposite] > 0.9f) k[opposite] = 0.9f - k[i]
+                stage.previewCrop(clip.id, k.toList())
+            }))
+        }
+        Sheet(this, "Crop")
+            .content(dialogColumn(*rows.toTypedArray()))
+            .button("Cancel", onClick = { stage.previewCrop(null, null) })
+            .button("Reset", closes = false) { k.fill(0f); stage.previewCrop(clip.id, k.toList()); toast("Cleared; press OK") }
+            .button("OK", primary = true) {
+                stage.previewCrop(null, null)
+                setColour(clip.id) { it.copy(crop = if (k.all { v -> v == 0f }) emptyList() else k.toList()) }
+            }
+            .show(dim = false, onCancel = { stage.previewCrop(null, null) })
+    }
+
+    private fun replaceClip(uri: Uri) {
+        val id = replacingId ?: return
+        worker.execute {
+            val duration = durationOf(uri)
+            val title = runCatching { displayName(uri) }.getOrDefault("Video")
+            main.post {
+                if (duration == null) { toast("Couldn't read that video"); return@post }
+                setColour(id) {
+                    it.copy(uri = uri, name = title, sourceInMs = 0, sourceDurationMs = duration,
+                        durationMs = minOf(it.durationMs, (duration / it.speed).toLong()))
+                }
+                toast("Clip replaced")
+            }
+        }
+    }
+
+    /** Cuts the selected clip into pieces that play at different speeds, so it eases like a CapCut speed curve. */
+    private fun speedCurve() {
+        val clip = selectedClip() ?: return
+        pause()
+        // Each curve is a list of speeds; the source is shared out evenly among them.
+        val curves = listOf(
+            "Montage" to listOf(0.5f, 1f, 2f, 4f, 2f, 1f, 0.5f),
+            "Hero" to listOf(1f, 0.5f, 0.25f, 0.5f, 1f, 2f),
+            "Bullet" to listOf(2f, 1f, 0.3f, 0.1f, 0.3f, 1f, 2f),
+            "Jump" to listOf(1f, 3f, 1f, 3f, 1f),
+            "Flash in" to listOf(0.3f, 0.5f, 1f, 2f, 4f),
+            "Flash out" to listOf(4f, 2f, 1f, 0.5f, 0.3f),
+        )
+        val density = resources.displayMetrics.density
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val sheetRef = arrayOfNulls<android.app.Dialog>(1)
+        for ((label, speeds) in curves) {
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+                background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(0x22FFFFFF) }
+                setOnClickListener { sheetRef[0]?.dismiss(); applyCurve(clip, speeds) }
+            }, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+        }
+        val sheet = Sheet(this, "Speed curve")
+            .content(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+            .button("Cancel")
+        sheetRef[0] = sheet.show()
+    }
+
+    private fun applyCurve(clip: TimelineClip, speeds: List<Float>) {
+        // The source this clip covers, shared out evenly among the pieces.
+        val sourceSpan = (clip.durationMs * clip.speed.toDouble()).toLong()
+        val piece = sourceSpan / speeds.size
+        if (piece < 120) { toast("This clip is too short for a curve"); return }
+        var at = clip.sourceInMs
+        val parts = speeds.mapIndexed { i, s ->
+            val take = if (i == speeds.lastIndex) clip.sourceInMs + sourceSpan - at else piece
+            val part = clip.copy(id = if (i == 0) clip.id else nextId++, sourceInMs = at, speed = s, smooth = s < 1f,
+                durationMs = (take / s).toLong().coerceAtLeast(100),
+                fx = Fx(between = if (i == 0) clip.fx.between else 0, enter = if (i == 0) clip.fx.enter else 0,
+                    exit = if (i == speeds.lastIndex) clip.fx.exit else 0))
+            at += take
+            part
+        }
+        edit(state.copy(clips = state.clips.flatMap { if (it.id == clip.id) parts else listOf(it) }))
+        timeline.selectedId = clip.id
+    }
+
     private fun freezeFrame() {
         val (i, offset) = clipAt(timeline.positionMs) ?: run { toast("Add a video first"); return }
         val c = state.clips[i]
@@ -1039,7 +1138,7 @@ class EditorActivity : AppCompatActivity() {
         stage.releasePlayers()
 
         val video = state.clips.map {
-            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it)),
+            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it), it.crop.takeIf { c -> c.size == 4 }?.toFloatArray()),
                 it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio() }
         }
         val layers = state.layers.mapNotNull { l ->
@@ -1384,6 +1483,9 @@ class EditorActivity : AppCompatActivity() {
             tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
             tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
             tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
+            tool("Crop", xime.R.drawable.xoeris_fullscreen) { cropPanel() }
+            tool("Curve", R.drawable.xoeris_speed_1_00) { speedCurve() }
+            tool("Replace", R.drawable.ic_layers) { replacingId = clip.id; pickReplacement.launch(arrayOf("video/*")) }
             tool("Freeze", R.drawable.ic_split) { freezeFrame() }
             tool("Extract audio", R.drawable.xoeris_music) { extractAudio() }
         }

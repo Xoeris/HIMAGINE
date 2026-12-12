@@ -23,7 +23,7 @@ data class Xform(
     val rotation: Float = 0f,
     val opacity: Float = 1f,
 ) {
-    fun toStudio(grade: FloatArray? = null) = Transform(x, y, scale, rotation, opacity, grade)
+    fun toStudio(grade: FloatArray? = null, crop: FloatArray? = null) = Transform(x, y, scale, rotation, opacity, grade, crop)
 }
 
 /** One clip on the main track: a range of a source video placed back to back with the others. */
@@ -47,6 +47,8 @@ data class TimelineClip(
     val filterStrength: Float = 1f,
     /** Manual colour adjustments in HLIB order; empty means none. */
     val adjust: List<Float> = emptyList(),
+    /** Share cut from the left, top, right and bottom; empty means the whole picture. */
+    val crop: List<Float> = emptyList(),
 ) {
     /** The source position shown [offsetMs] into the clip. */
     fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
@@ -120,6 +122,7 @@ data class Project(
                 .put("speed", it.speed.toDouble()).put("smooth", it.smooth).put("fx", it.fx.toJson())
                 .put("filter", it.filter).put("filterStrength", it.filterStrength.toDouble())
                 .put("adjust", JSONArray(it.adjust.map { v -> v.toDouble() }))
+                .put("crop", JSONArray(it.crop.map { v -> v.toDouble() }))
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
@@ -144,6 +147,8 @@ data class Project(
                     it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true), fx(it.optJSONArray("fx")),
                     it.optInt("filter", 0), it.optDouble("filterStrength", 1.0).toFloat(),
                     it.optJSONArray("adjust")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
+                        ?: emptyList(),
+                    it.optJSONArray("crop")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
                         ?: emptyList())
             }
             val audio = o.getJSONArray("audio").objects().map {
