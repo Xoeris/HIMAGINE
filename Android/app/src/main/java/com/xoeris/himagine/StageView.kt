@@ -361,20 +361,52 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         }
     }
 
+    private var liveLook: Pair<Long, List<Float>?>? = null
+
+    /** Shows a look while its sliders move; null stops that. */
+    fun previewLook(id: Long?, look: List<Float>?) {
+        liveLook = id?.let { it to look?.takeIf { l -> l.size == com.xoeris.himagine.LOOK_SIZE } }
+        place()
+    }
+
+    private fun lookOf(c: TimelineClip): FloatArray? =
+        (liveLook?.takeIf { it.first == c.id }?.second ?: if (liveLook?.first == c.id) null else c.look.takeIf { it.size == LOOK_SIZE })
+            ?.toFloatArray()
+
+    /** Colour and look together: the shader when there is a look, else the cheap colour filter. */
+    private fun paintLook(view: View, grade: FloatArray?, look: FloatArray?, w: Int, h: Int) {
+        if (look != null && LookEffect.available) {
+            paintGrade(view, null)
+            LookEffect.apply(view, look, grade, w, h)
+        } else {
+            LookEffect.apply(view, null, null, w, h)
+            paintGrade(view, grade)
+        }
+    }
+
     fun place() {
         val clip = mainClip()
         val grade = clip?.let { c -> liveGrade?.takeIf { it.first == c.id }?.second ?: if (liveGrade?.first == c.id) null else Grade.matrix(c) }
-        paintGrade(mainSurface, grade)
-        paintGrade(slowMotion, grade)
+        val look = clip?.let { lookOf(it) }
         mainSurface.alpha = 0f
         slowMotion.alpha = 0f
         if (clip != null) {
-            val t = transformOf(clip.id)!!
+            var t = transformOf(clip.id)!!
+            if (clip.combo != 0) {
+                val into = timeMs - timeline.clips.takeWhile { it.id != clip.id }.sumOf { it.durationMs }
+                val step = hlib.imaging.Editing.comboAt(clip.combo, into.coerceAtLeast(0))
+                t = t.copy(x = t.x + step[0], y = t.y + step[1], scale = t.scale * step[2],
+                    rotation = t.rotation + step[3], opacity = t.opacity * step[4])
+            }
             val (cw, ch) = croppedSize(clip)
             box(Placement.Sizing.FIT, cw, ch, t)?.let {
                 applyCrop(clip)
                 apply(mainSurface, it)
                 apply(slowMotion, it)
+                val pw = max(1, it.w.roundToInt())
+                val ph = max(1, it.h.roundToInt())
+                paintLook(mainSurface, grade, look, pw, ph)
+                paintLook(slowMotion, grade, look, pw, ph)
                 mainSurface.alpha = t.opacity
                 slowMotion.alpha = t.opacity
             }
