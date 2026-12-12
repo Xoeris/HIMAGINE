@@ -526,6 +526,35 @@ class EditorActivity : AppCompatActivity() {
             .show(dim = false, onCancel = { stage.previewLook(null, null) })
     }
 
+    private fun voicePanel() {
+        val clip = selectedClip()
+        val sound = selectedAudio()
+        if (clip == null && sound == null) { toast("Select a clip or an audio track first"); return }
+        var chosen = clip?.clean ?: sound!!.clean
+        val density = resources.displayMetrics.density
+        val chips = ArrayList<TextView>()
+        fun mark() = chips.forEachIndexed { i, c ->
+            c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0 until hlib.audio.HlibAudio.voiceCount()) chips.add(TextView(this).apply {
+            text = hlib.audio.HlibAudio.voiceName(i); textSize = 13f; gravity = Gravity.CENTER
+            setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+            setOnClickListener {
+                chosen = i; mark()
+                if (clip != null) setColour(clip.id) { it.copy(clean = i) }
+                else edit(state.copy(audio = state.audio.map { a -> if (a.id == sound!!.id) a.copy(clean = i) else a }))
+            }
+            row.addView(this, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+        })
+        mark()
+        Sheet(this, "Voice tools")
+            .content(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+            .button("Done", primary = true)
+            .show(dim = false)
+    }
+
     private fun comboPanel() {
         val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
         var chosen = clip.combo
@@ -1201,7 +1230,7 @@ class EditorActivity : AppCompatActivity() {
 
     /** Every sound besides the main video's own: music, voiceovers and the sound of video layers. */
     private fun addedAudio() =
-        state.audio.filter { !it.muted }.map { AudioSegment(it.uri, it.startMs, it.sourceInMs, it.durationMs, it.volume) } +
+        state.audio.filter { !it.muted }.map { a -> AudioSegment(a.uri, a.startMs, a.sourceInMs, a.durationMs, a.volume).also { s -> s.voiceTool = a.clean } } +
             state.layers.filter { it.kind == LayerKind.VIDEO && !it.muted }
                 .map { AudioSegment(it.uri!!, it.startMs, it.sourceInMs, it.durationMs, it.volume) }
 
@@ -1222,7 +1251,7 @@ class EditorActivity : AppCompatActivity() {
         val video = state.clips.map {
             VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it), it.crop.takeIf { c -> c.size == 4 }?.toFloatArray(),
                 it.look.takeIf { l -> l.size == LOOK_SIZE }?.toFloatArray()),
-                it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio(); segment.combo = it.combo }
+                it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio(); segment.combo = it.combo; segment.voiceTool = it.clean }
         }
         val layers = state.layers.mapNotNull { l ->
             val t = l.transform.toStudio()
@@ -1550,6 +1579,7 @@ class EditorActivity : AppCompatActivity() {
         if (layer?.kind == LayerKind.TEXT) tool("Edit text", R.drawable.ic_text) { editText() }
         if (sound == null) tool("Transform", xime.R.drawable.xoeris_fullscreen) { transformPanel() }
         if (sound == null) tool("Effects", R.drawable.ic_layers) { effectsDialog() }
+        if (layer == null) tool("Voice", R.drawable.xoeris_mic) { voicePanel() }
         tool("Split", R.drawable.ic_split) { splitAtPlayhead() }
         tool("Delete", R.drawable.xoeris_delete) { deleteSelected() }
         tool("Duplicate", R.drawable.xoeris_content_copy) { duplicateSelected() }
