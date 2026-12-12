@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5072 1000">
   <title>xoeris_himagine.svg</title>
-  <g fill="#ffde00">
+  <g fill="#FFDE00">
     <path d="M563.19,61.46h-156.82,156.82Z"/>
     <path d="M286.37,61.46h-105,105Z"/>
     <path d="M890.47,750.1c-1.06,1.92-2.65,1.24-2.73,1.36l2.73-1.36Z"/>
@@ -69,7 +69,7 @@
     <path d="M687.29,180.1l1.36-1.36-1.36,1.36Z"/>
     <path d="M185.47,874.2l1.36-1.36c-.36.77-1.27,1.15-1.36,1.36h0Z"/>
   </g>
-  <g fill="#32f18a">
+  <g fill="#42B7EC">
     <path transform="translate(-2140.90 0)" d="M3349.29,61.46v875.41h-227.39V61.46h227.39Z"/>
     <path transform="translate(1296.39 0)" d="M0,61.46H202L320,452L438,61.46H640V936.87H452V508L385,742H255L188,508V936.87H0Z"/>
     <path transform="translate(2006.39 0)" d="M104,61.46H456L560,936.87H365L347,742H213L195,936.87H0ZM264,262L232,556H328L296,262Z"/>
