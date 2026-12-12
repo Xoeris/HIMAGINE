@@ -18,8 +18,6 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds get their own app ID, so they install next to the release app.
-            applicationIdSuffix = ".debug"
         }
     }
 

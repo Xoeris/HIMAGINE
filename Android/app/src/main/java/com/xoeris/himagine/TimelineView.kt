@@ -49,6 +49,11 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
     var onScrub: ((Long) -> Unit)? = null
     var onSelectionChanged: ((Long?) -> Unit)? = null
+    private val fade = android.graphics.Paint()
+
+    /** Left edge of the floating "+" button: pinned near the right edge of the view. */
+    private fun plusLeft() = width - 36f * d - 10f * d
+
     var onAddClip: (() -> Unit)? = null
     var onAddAudio: (() -> Unit)? = null
     var onAddText: (() -> Unit)? = null
@@ -231,9 +236,12 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
             }
         }
 
-        // "+" after the last clip.
-        val endX = xOf(totalMs) + 14f * d
+        // "+" floats at the right edge of the video track, wherever the timeline is scrolled, like CapCut's.
         val s = 36f * d
+        val endX = plusLeft()
+        fade.shader = android.graphics.LinearGradient(endX - 28f * d, 0f, endX - 6f * d, 0f, 0x00111111, 0xE6111111.toInt(),
+            android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(endX - 28f * d, videoTop, width.toFloat(), videoTop + videoH, fade)
         rect.set(endX, videoTop + (videoH - s) / 2, endX + s, videoTop + (videoH + s) / 2)
         canvas.drawRoundRect(rect, 8f * d, 8f * d, plusBg)
         canvas.drawLine(rect.centerX() - 8f * d, rect.centerY(), rect.centerX() + 8f * d, rect.centerY(), plusFg)
@@ -452,7 +460,7 @@ class TimelineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            val endX = xOf(totalMs) + 14f * d
+            val endX = plusLeft()
             val onVideo = e.y in videoTop..(videoTop + videoH)
             if (onVideo && e.x in endX..(endX + 36f * d)) { onAddClip?.invoke(); return true }
             val reach = 18f * d
