@@ -38,6 +38,11 @@ class HubActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!xime.ui.onboarding.XoerisGuideActivity.seen(this)) {
+            startActivity(android.content.Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_hub)
 

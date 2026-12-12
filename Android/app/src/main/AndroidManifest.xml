@@ -10,6 +10,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.HIMAGINE">
         <activity
+            android:name="com.xoeris.himagine.OnboardingActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
             android:name=".HubActivity"
             android:exported="true">
             <intent-filter>

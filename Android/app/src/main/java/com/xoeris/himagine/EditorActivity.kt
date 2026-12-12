@@ -1223,7 +1223,10 @@ class EditorActivity : AppCompatActivity() {
         if (recorder.isRecording) { stopVoiceover(); return }
         if (state.clips.isEmpty()) { toast("Add a video first"); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceover()
-        else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        else xime.ui.dialog.PopupDialog.showChoice(this,
+            "Allow the microphone", "HIMAGINE uses the microphone only while you record a voiceover.",
+            "Continue", { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
+            "Not now", {})
     }
 
     /** Records from the playhead while the video plays silently, so the microphone only hears the voice. */
