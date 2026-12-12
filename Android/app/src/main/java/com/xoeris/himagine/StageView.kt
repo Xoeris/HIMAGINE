@@ -308,8 +308,33 @@ class StageView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     }
 
     /** Puts every view where its transform says. */
+    private var liveGrade: Pair<Long, FloatArray?>? = null
+    private val gradePaint = android.graphics.Paint()
+
+    /** Shows [matrix] (HLIB colour matrix, null for none) on a clip while a panel is being dragged; null stops that. */
+    fun previewGrade(id: Long?, matrix: FloatArray?) {
+        liveGrade = id?.let { it to matrix }
+        place()
+    }
+
+    private val applied = HashMap<View, FloatArray?>()
+
+    private fun paintGrade(view: View, matrix: FloatArray?) {
+        val before = applied[view]
+        if (applied.containsKey(view) && (if (before == null || matrix == null) before === matrix else before.contentEquals(matrix))) return
+        applied[view] = matrix
+        if (matrix == null) view.setLayerType(LAYER_TYPE_NONE, null)
+        else {
+            gradePaint.colorFilter = android.graphics.ColorMatrixColorFilter(Grade.forView(matrix))
+            view.setLayerType(LAYER_TYPE_HARDWARE, gradePaint)
+        }
+    }
+
     fun place() {
         val clip = mainClip()
+        val grade = clip?.let { c -> liveGrade?.takeIf { it.first == c.id }?.second ?: if (liveGrade?.first == c.id) null else Grade.matrix(c) }
+        paintGrade(mainSurface, grade)
+        paintGrade(slowMotion, grade)
         mainSurface.alpha = 0f
         slowMotion.alpha = 0f
         if (clip != null) {

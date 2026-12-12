@@ -23,7 +23,7 @@ data class Xform(
     val rotation: Float = 0f,
     val opacity: Float = 1f,
 ) {
-    fun toStudio() = Transform(x, y, scale, rotation, opacity)
+    fun toStudio(grade: FloatArray? = null) = Transform(x, y, scale, rotation, opacity, grade)
 }
 
 /** One clip on the main track: a range of a source video placed back to back with the others. */
@@ -42,6 +42,11 @@ data class TimelineClip(
     /** Below normal speed, make in-between frames instead of repeating them. */
     val smooth: Boolean = true,
     val fx: Fx = Fx(),
+    /** A look from HLIB.Imaging.Editing (0 is none) and how strongly it applies. */
+    val filter: Int = 0,
+    val filterStrength: Float = 1f,
+    /** Manual colour adjustments in HLIB order; empty means none. */
+    val adjust: List<Float> = emptyList(),
 ) {
     /** The source position shown [offsetMs] into the clip. */
     fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
@@ -110,6 +115,8 @@ data class Project(
                 .put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs).put("muted", it.muted)
                 .put("volume", it.volume.toDouble()).put("transform", it.transform.toJson())
                 .put("speed", it.speed.toDouble()).put("smooth", it.smooth).put("fx", it.fx.toJson())
+                .put("filter", it.filter).put("filterStrength", it.filterStrength.toDouble())
+                .put("adjust", JSONArray(it.adjust.map { v -> v.toDouble() }))
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
@@ -131,7 +138,10 @@ data class Project(
                 TimelineClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("in"),
                     it.getLong("duration"), it.getLong("sourceDuration"), it.getBoolean("muted"),
                     it.getDouble("volume").toFloat(), xform(it.getJSONObject("transform")),
-                    it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true), fx(it.optJSONArray("fx")))
+                    it.optDouble("speed", 1.0).toFloat(), it.optBoolean("smooth", true), fx(it.optJSONArray("fx")),
+                    it.optInt("filter", 0), it.optDouble("filterStrength", 1.0).toFloat(),
+                    it.optJSONArray("adjust")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
+                        ?: emptyList())
             }
             val audio = o.getJSONArray("audio").objects().map {
                 AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),
