@@ -35,6 +35,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -709,6 +710,85 @@ class EditorActivity : AppCompatActivity() {
             .show()
     }
 
+    // ---- colour: filters and adjust ---------------------------------------------------------------------------------
+
+    private fun colourClip(): TimelineClip? {
+        selectedClip()?.let { return it }
+        val at = clipAt(timeline.positionMs) ?: run { toast("Add a video first"); return null }
+        return state.clips[at.first]
+    }
+
+    private fun setColour(id: Long, change: (TimelineClip) -> TimelineClip) =
+        edit(state.copy(clips = state.clips.map { if (it.id == id) change(it) else it }))
+
+    private fun filtersPanel() {
+        val clip = colourClip() ?: return
+        var filter = clip.filter
+        var strength = (clip.filterStrength * 100).roundToInt()
+        val density = resources.displayMetrics.density
+        val chips = ArrayList<TextView>()
+        fun live() = stage.previewGrade(clip.id, Grade.values(filter, strength / 100f, clip.adjust).let { Editing.adjustMatrix(it) }
+            .takeIf { filter != 0 || clip.adjust.any { v -> v != 0f } })
+        fun mark() = chips.forEachIndexed { i, c ->
+            c.setTextColor(if (i == filter) Color.BLACK else Color.WHITE)
+            c.background = GradientDrawable().apply {
+                cornerRadius = 18 * density
+                setColor(if (i == filter) 0xFFFFD600.toInt() else 0x22FFFFFF)
+            }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0 until Editing.filterCount()) {
+            chips.add(TextView(this).apply {
+                text = Editing.filterName(i)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+                setOnClickListener { filter = i; mark(); live() }
+                row.addView(this, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+            })
+        }
+        mark()
+        val scroller = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        val bar = progressBar(this, 100, strength, { "$it%" }, onChange = { strength = it; live() })
+        val label = TextView(this).apply { text = "Strength"; textSize = 13f; setTextColor(0xCCFFFFFF.toInt()) }
+        live()
+        Sheet(this, "Filters")
+            .content(dialogColumn(scroller, label, bar))
+            .button("Cancel", onClick = { stage.previewGrade(null, null) })
+            .button("OK", primary = true) {
+                stage.previewGrade(null, null)
+                setColour(clip.id) { it.copy(filter = filter, filterStrength = strength / 100f) }
+            }
+            .show(dim = false, onCancel = { stage.previewGrade(null, null) })
+    }
+
+    private fun adjustPanel() {
+        val clip = colourClip() ?: return
+        val values = FloatArray(Editing.ADJUSTMENTS) { clip.adjust.getOrElse(it) { 0f } }
+        fun live() = stage.previewGrade(clip.id, Editing.adjustMatrix(Grade.values(clip.filter, clip.filterStrength, values.toList())))
+        val rows = ArrayList<View>()
+        for (i in 0 until Editing.ADJUSTMENTS) {
+            val range = Editing.adjustRange(i)
+            val low = range[0]
+            val span = range[1] - range[0]
+            rows.add(TextView(this).apply { text = Editing.adjustName(i); textSize = 13f; setTextColor(0xCCFFFFFF.toInt()) })
+            rows.add(progressBar(this, 200, (((values[i] - low) / span) * 200).roundToInt(),
+                { "${((low + it / 200f * span) * 100).roundToInt()}" },
+                onChange = { values[i] = low + it / 200f * span; live() }))
+        }
+        val column = dialogColumn(*rows.toTypedArray())
+        val scroll = ScrollView(this).apply { addView(column) }
+        Sheet(this, "Adjust")
+            .content(scroll)
+            .button("Reset", closes = false) { for (i in values.indices) values[i] = 0f; live(); toast("Moved back to zero; press OK") }
+            .button("Cancel", onClick = { stage.previewGrade(null, null) })
+            .button("OK", primary = true) {
+                stage.previewGrade(null, null)
+                setColour(clip.id) { it.copy(adjust = if (values.all { v -> v == 0f }) emptyList() else values.toList()) }
+            }
+            .show(dim = false, onCancel = { stage.previewGrade(null, null) })
+    }
+
     private fun dialogColumn(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         views.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) }
@@ -893,7 +973,7 @@ class EditorActivity : AppCompatActivity() {
         stage.releasePlayers()
 
         val video = state.clips.map {
-            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(),
+            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it)),
                 it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio() }
         }
         val layers = state.layers.mapNotNull { l ->
@@ -1213,8 +1293,8 @@ class EditorActivity : AppCompatActivity() {
             tool("Overlay", R.drawable.ic_layers) { addOverlay() }
             tool("Effects", R.drawable.xoeris_ai_sparkle) { toast("Effects are coming soon") }
             tool("Captions", R.drawable.ic_caption) { toast("Captions are coming soon") }
-            tool("Filters", R.drawable.xoeris_filter) { toast("Filters are coming soon") }
-            tool("Adjust", R.drawable.xoeris_tune) { toast("Adjust is coming soon") }
+            tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
+            tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
             return
         }
         tool("Back", R.drawable.xoeris_arrow_back) { timeline.selectedId = null }
@@ -1233,7 +1313,11 @@ class EditorActivity : AppCompatActivity() {
             tool(if (muted) "Unmute" else "Mute", if (muted) R.drawable.xoeris_volume_up else R.drawable.xoeris_volume_off) { toggleMuteSelected() }
             tool("Volume", R.drawable.xoeris_volume_down) { changeVolume() }
         }
-        if (clip != null) tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
+        if (clip != null) {
+            tool("Speed", R.drawable.xoeris_speed_1_00) { speedDialog() }
+            tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
+            tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
+        }
     }
 
     private fun tool(label: String, icon: Int, onClick: () -> Unit) {
