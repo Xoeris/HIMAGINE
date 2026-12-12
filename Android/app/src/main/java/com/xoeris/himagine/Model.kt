@@ -56,6 +56,8 @@ data class TimelineClip(
     val look: List<Float> = emptyList(),
     /** HLIB combo animation kind; 0 is none. */
     val combo: Int = 0,
+    /** HLIB voice tool for the clip's own sound; 0 is none. */
+    val clean: Int = 0,
 ) {
     /** The source position shown [offsetMs] into the clip. */
     fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
@@ -73,6 +75,7 @@ data class AudioClip(
     val volume: Float = 1f,
     val muted: Boolean = false,
     val voice: Boolean = false,
+    val clean: Int = 0,
 )
 
 enum class LayerKind { TEXT, IMAGE, VIDEO }
@@ -130,12 +133,12 @@ data class Project(
                 .put("filter", it.filter).put("filterStrength", it.filterStrength.toDouble())
                 .put("adjust", JSONArray(it.adjust.map { v -> v.toDouble() }))
                 .put("crop", JSONArray(it.crop.map { v -> v.toDouble() }))
-                .put("look", JSONArray(it.look.map { v -> v.toDouble() })).put("combo", it.combo)
+                .put("look", JSONArray(it.look.map { v -> v.toDouble() })).put("combo", it.combo).put("clean", it.clean)
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
                 .put("in", it.sourceInMs).put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs)
-                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("voice", it.voice)
+                .put("volume", it.volume.toDouble()).put("muted", it.muted).put("voice", it.voice).put("clean", it.clean)
         }))
         .put("layers", JSONArray(timeline.layers.map {
             JSONObject().put("id", it.id).put("kind", it.kind.name).put("name", it.name).put("start", it.startMs)
@@ -159,12 +162,13 @@ data class Project(
                     it.optJSONArray("crop")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
                         ?: emptyList(),
                     it.optJSONArray("look")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
-                        ?: emptyList(), it.optInt("combo", 0))
+                        ?: emptyList(), it.optInt("combo", 0), it.optInt("clean", 0))
             }
             val audio = o.getJSONArray("audio").objects().map {
                 AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),
                     it.getLong("in"), it.getLong("duration"), it.getLong("sourceDuration"),
-                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), it.getBoolean("voice"))
+                    it.getDouble("volume").toFloat(), it.getBoolean("muted"), it.getBoolean("voice"),
+                    it.optInt("clean", 0))
             }
             val layers = o.getJSONArray("layers").objects().map {
                 Layer(it.getLong("id"), LayerKind.valueOf(it.getString("kind")), it.getString("name"),
