@@ -676,6 +676,34 @@ class EditorActivity : AppCompatActivity() {
         timeline.selectedId = clip.id
     }
 
+    /** Bakes the selected clip with HLIB-driven repairs (reverse, steady, de-flicker) into a new file and swaps it in. */
+    private fun repairClip(reverse: Boolean, stabilize: Boolean, deflicker: Boolean) {
+        val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
+        pause()
+        val label = if (reverse) "Reversing" else if (stabilize) "Stabilizing" else "Removing flicker from"
+        toast("$label the clip, this takes a moment")
+        val folder = java.io.File(filesDir, "repaired").apply { mkdirs() }
+        val file = java.io.File(folder, "clip-${System.currentTimeMillis()}.mp4")
+        worker.execute {
+            try {
+                val span = (clip.durationMs * clip.speed).toLong()
+                xime.studio.ClipRepair.run(this, clip.uri, clip.sourceInMs, span, reverse, stabilize, deflicker, file, null)
+                val length = durationOf(Uri.fromFile(file))
+                main.post {
+                    if (length == null) { toast("Couldn't finish that"); return@post }
+                    setColour(clip.id) {
+                        it.copy(uri = Uri.fromFile(file), sourceInMs = 0, sourceDurationMs = length,
+                            durationMs = minOf(it.durationMs, (length / it.speed).toLong()))
+                    }
+                    toast("Done")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ClipRepair", "repair failed", e)
+                main.post { toast("Couldn't process that clip") }
+            }
+        }
+    }
+
     private fun freezeFrame() {
         val (i, offset) = clipAt(timeline.positionMs) ?: run { toast("Add a video first"); return }
         val c = state.clips[i]
@@ -875,37 +903,37 @@ class EditorActivity : AppCompatActivity() {
             .show()
     }
 
-    /** A swipeable row of effect choices. */
+    /** A swipeable row of square effect previews, each showing the clip's own frame with the effect on it. */
     private fun effectRow(selected: Int, onPick: (Int) -> Unit): View {
         val d = resources.displayMetrics.density
         val row = LinearLayout(this)
         var chosen = selected
-        fun mark() {
-            for (i in 0 until row.childCount) {
-                val v = row.getChildAt(i) as TextView
-                v.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
-                (v.compoundDrawables[0] as? TransitionIcon)?.color = v.currentTextColor
-                v.background = GradientDrawable().apply {
-                    cornerRadius = 18 * d
-                    setColor(if (i == chosen) gold else 0x33FFFFFF)
-                }
-            }
-        }
+        val tiles = ArrayList<EffectTile>()
         // In HLIB.Imaging.Transition's order.
         listOf("None", "Fade", "Slide", "Blur", "Zoom", "Blackhole", "Slicer").forEachIndexed { i, name ->
-            row.addView(TextView(this).apply {
-                text = name
-                gravity = Gravity.CENTER
-                setPadding((14 * d).toInt(), 0, (16 * d).toInt(), 0)
-                if (i != 0) {
-                    setCompoundDrawables(TransitionIcon(i).apply { setBounds(0, 0, (18 * d).toInt(), (18 * d).toInt()) }, null, null, null)
-                    compoundDrawablePadding = (6 * d).toInt()
-                }
-                setOnClickListener { chosen = i; onPick(i); mark() }
-            }, LinearLayout.LayoutParams(-2, (36 * d).toInt()).apply { marginEnd = (8 * d).toInt() })
+            val tile = EffectTile(this, i, name).apply {
+                on = i == chosen
+                setOnClickListener { chosen = i; onPick(i); tiles.forEach { t -> t.on = tiles.indexOf(t) == chosen } }
+            }
+            tiles.add(tile)
+            row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
-        mark()
-        row.setPadding(0, (8 * d).toInt(), 0, (12 * d).toInt())
+        val source = selectedClip()?.uri ?: selectedLayer()?.uri
+        val at = selectedClip()?.sourceInMs ?: selectedLayer()?.sourceInMs ?: 0L
+        if (source != null) worker.execute {
+            val bitmap = runCatching {
+                android.media.MediaMetadataRetriever().use { r ->
+                    r.setDataSource(this, source)
+                    r.getFrameAtTime(at * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?.let { f ->
+                            val side = minOf(f.width, f.height)
+                            Bitmap.createScaledBitmap(Bitmap.createBitmap(f, (f.width - side) / 2, (f.height - side) / 2, side, side), 160, 160, true)
+                        }
+                }
+            }.getOrNull()
+            if (bitmap != null) main.post { tiles.forEach { it.frame = bitmap } }
+        }
+        row.setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
         return ReflectLayout(this).apply {
             setOrientation(ReflectLayout.ORIENTATION_HORIZONTAL)
             addView(FlowRow(this@EditorActivity).apply {
@@ -1598,6 +1626,9 @@ class EditorActivity : AppCompatActivity() {
             tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
             tool("Crop", xime.R.drawable.xoeris_fullscreen) { cropPanel() }
             tool("Combo", R.drawable.xoeris_ai_sparkle) { comboPanel() }
+            tool("Reverse", R.drawable.ic_split) { repairClip(true, false, false) }
+            tool("Stabilize", xime.R.drawable.xoeris_fullscreen) { repairClip(false, true, false) }
+            tool("Deflicker", R.drawable.xoeris_tune) { repairClip(false, false, true) }
             tool("Mask", R.drawable.ic_layers) { lookPanel("Mask", true) }
             tool("Quality", R.drawable.xoeris_filter) { lookPanel("Video quality", false) }
             tool("Curve", R.drawable.xoeris_speed_1_00) { speedCurve() }
