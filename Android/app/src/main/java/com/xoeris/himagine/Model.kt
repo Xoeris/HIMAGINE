@@ -104,12 +104,15 @@ data class Project(
     val saved: Boolean,
     val portrait: Boolean,
     val timeline: Timeline,
+    /** Canvas width / height; 0 follows the first clip's orientation. */
+    val ratio: Float = 0f,
 ) {
     fun toJson(): String = JSONObject()
         .put("version", 1)
         .put("name", name)
         .put("saved", saved)
         .put("portrait", portrait)
+        .put("ratio", ratio.toDouble())
         .put("clips", JSONArray(timeline.clips.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("in", it.sourceInMs)
                 .put("duration", it.durationMs).put("sourceDuration", it.sourceDurationMs).put("muted", it.muted)
@@ -156,7 +159,8 @@ data class Project(
                     it.getDouble("volume").toFloat(), it.getBoolean("muted"), xform(it.getJSONObject("transform")),
                     fx(it.optJSONArray("fx")))
             }
-            Project(o.getString("name"), o.getBoolean("saved"), o.getBoolean("portrait"), Timeline(clips, audio, layers))
+            Project(o.getString("name"), o.getBoolean("saved"), o.getBoolean("portrait"), Timeline(clips, audio, layers),
+                o.optDouble("ratio", 0.0).toFloat())
         }.getOrNull()
 
         private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
