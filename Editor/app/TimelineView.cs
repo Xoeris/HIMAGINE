@@ -252,7 +252,7 @@ internal sealed class TimelineView : Control
                         {
                             var x = r.X + key.AtMs / 1000.0 * _pixelsPerSecond;
                             using (context.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(x, r.Bottom - 4)))
-                                context.FillRectangle(Brush.Parse("#F5D76E"), new Rect(-3, -3, 6, 6));
+                                context.FillRectangle(Brush.Parse("#78CCF1"), new Rect(-3, -3, 6, 6));
                         }
                     }
             using (context.PushClip(new Rect(Outline, Ruler, Math.Max(0, width - Outline), Math.Max(0, Bounds.Height - Ruler))))

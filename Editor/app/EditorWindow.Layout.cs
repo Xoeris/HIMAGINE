@@ -151,7 +151,7 @@ public sealed partial class EditorWindow
         .Show();
 
     private static readonly IBrush Gold = Brush.Parse("#38BDF8");
-    private static readonly IBrush GoldWash = Brush.Parse("#2E2714");
+    private static readonly IBrush GoldWash = Brush.Parse("#16262D");
 
     private static Control Divider() => new Border { Width = 18, Height = 1, Background = Ui.Line, Margin = new Thickness(0, 6) };
 
