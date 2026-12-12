@@ -7,6 +7,8 @@ import xime.studio.Effects
 import xime.studio.Transform
 import hlib.imaging.Transition
 
+const val LOOK_SIZE = 10
+
 /** The transition from the item before, and the effects at the item's start and end (HLIB.Transition ids). */
 data class Fx(val between: Int = 0, val enter: Int = 0, val exit: Int = 0) {
     val isNone: Boolean get() = between == 0 && enter == 0 && exit == 0
@@ -23,7 +25,8 @@ data class Xform(
     val rotation: Float = 0f,
     val opacity: Float = 1f,
 ) {
-    fun toStudio(grade: FloatArray? = null, crop: FloatArray? = null) = Transform(x, y, scale, rotation, opacity, grade, crop)
+    fun toStudio(grade: FloatArray? = null, crop: FloatArray? = null, look: FloatArray? = null) =
+        Transform(x, y, scale, rotation, opacity, grade, crop, look)
 }
 
 /** One clip on the main track: a range of a source video placed back to back with the others. */
@@ -49,6 +52,10 @@ data class TimelineClip(
     val adjust: List<Float> = emptyList(),
     /** Share cut from the left, top, right and bottom; empty means the whole picture. */
     val crop: List<Float> = emptyList(),
+    /** HLIB look: mask kind, feather, invert, size, x, y, turn, sharpen, denoise, motion blur; empty means none. */
+    val look: List<Float> = emptyList(),
+    /** HLIB combo animation kind; 0 is none. */
+    val combo: Int = 0,
 ) {
     /** The source position shown [offsetMs] into the clip. */
     fun sourceAt(offsetMs: Long): Long = sourceInMs + (offsetMs * speed.toDouble()).toLong()
@@ -123,6 +130,7 @@ data class Project(
                 .put("filter", it.filter).put("filterStrength", it.filterStrength.toDouble())
                 .put("adjust", JSONArray(it.adjust.map { v -> v.toDouble() }))
                 .put("crop", JSONArray(it.crop.map { v -> v.toDouble() }))
+                .put("look", JSONArray(it.look.map { v -> v.toDouble() })).put("combo", it.combo)
         }))
         .put("audio", JSONArray(timeline.audio.map {
             JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("name", it.name).put("start", it.startMs)
@@ -149,7 +157,9 @@ data class Project(
                     it.optJSONArray("adjust")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
                         ?: emptyList(),
                     it.optJSONArray("crop")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
-                        ?: emptyList())
+                        ?: emptyList(),
+                    it.optJSONArray("look")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i).toFloat() } }
+                        ?: emptyList(), it.optInt("combo", 0))
             }
             val audio = o.getJSONArray("audio").objects().map {
                 AudioClip(it.getLong("id"), Uri.parse(it.getString("uri")), it.getString("name"), it.getLong("start"),

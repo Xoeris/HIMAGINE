@@ -471,6 +471,88 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /** Holds the frame under the playhead for two seconds, as a clip that barely moves through the source. */
+    private val lookDefaults = floatArrayOf(0f, 0.3f, 0f, 0.5f, 0.5f, 0.5f, 0f, 0f, 0f, 0f)
+
+    /** Mask and the picture-quality sliders edit the same HLIB look; [maskPanel] picks which half the sheet shows. */
+    private fun lookPanel(title: String, withMask: Boolean) {
+        val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
+        val v = if (clip.look.size == LOOK_SIZE) clip.look.toFloatArray() else lookDefaults.copyOf()
+        val density = resources.displayMetrics.density
+        val rows = ArrayList<View>()
+        fun live() = stage.previewLook(clip.id, v.toList())
+        fun slider(label: String, index: Int, max: Int, format: (Int) -> String) {
+            rows.add(TextView(this).apply { text = label; textSize = 13f; setTextColor(0xCCFFFFFF.toInt()) })
+            rows.add(progressBar(this, max, (v[index] * max).roundToInt(), format, onChange = { v[index] = it / max.toFloat(); live() }))
+        }
+        if (withMask) {
+            val chips = ArrayList<TextView>()
+            fun mark() = chips.forEachIndexed { i, c ->
+                c.setTextColor(if (i == v[0].toInt()) Color.BLACK else Color.WHITE)
+                c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == v[0].toInt()) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+            }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in 0 until Editing.maskCount()) chips.add(TextView(this).apply {
+                text = Editing.maskName(i); textSize = 13f; gravity = Gravity.CENTER
+                setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+                setOnClickListener { v[0] = i.toFloat(); mark(); live() }
+                row.addView(this, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+            })
+            mark()
+            rows.add(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+            slider("Size", 3, 100) { "$it%" }
+            slider("Feather", 1, 100) { "$it%" }
+            slider("Position X", 4, 100) { "$it%" }
+            slider("Position Y", 5, 100) { "$it%" }
+            slider("Turn", 6, 100) { "${it * 360 / 100}°" }
+            rows.add(CheckBox(this).apply {
+                text = "Invert"; isChecked = v[2] > 0.5; setTextColor(Color.WHITE)
+                setOnCheckedChangeListener { _, on -> v[2] = if (on) 1f else 0f; live() }
+            })
+        } else {
+            slider("Sharpen", 7, 100) { "$it%" }
+            slider("Denoise", 8, 100) { "$it%" }
+            slider("Motion blur", 9, 100) { "$it%" }
+        }
+        live()
+        val scroll = ScrollView(this).apply { addView(dialogColumn(*rows.toTypedArray())) }
+        Sheet(this, title)
+            .content(scroll)
+            .button("Cancel", onClick = { stage.previewLook(null, null) })
+            .button("OK", primary = true) {
+                stage.previewLook(null, null)
+                val none = v[0] == 0f && v[7] == 0f && v[8] == 0f && v[9] == 0f
+                setColour(clip.id) { it.copy(look = if (none) emptyList() else v.toList()) }
+            }
+            .show(dim = false, onCancel = { stage.previewLook(null, null) })
+    }
+
+    private fun comboPanel() {
+        val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
+        var chosen = clip.combo
+        val density = resources.displayMetrics.density
+        val chips = ArrayList<TextView>()
+        fun mark() = chips.forEachIndexed { i, c ->
+            c.setTextColor(if (i == chosen) Color.BLACK else Color.WHITE)
+            c.background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(if (i == chosen) 0xFFFFD600.toInt() else 0x22FFFFFF) }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0 until Editing.comboCount()) chips.add(TextView(this).apply {
+            text = Editing.comboName(i); textSize = 13f; gravity = Gravity.CENTER
+            setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+            setOnClickListener {
+                chosen = i; mark()
+                setColour(clip.id) { it.copy(combo = i) }
+                if (!playing) play()
+            }
+            row.addView(this, LinearLayout.LayoutParams(-2, (36 * density).toInt()).apply { marginEnd = (8 * density).toInt() })
+        })
+        mark()
+        Sheet(this, "Combo animation")
+            .content(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+            .button("Done", primary = true)
+            .show(dim = false)
+    }
+
     private fun cropPanel() {
         val clip = selectedClip() ?: run { toast("Select a video clip first"); return }
         val k = FloatArray(4) { clip.crop.getOrElse(it) { 0f } }
@@ -1138,8 +1220,9 @@ class EditorActivity : AppCompatActivity() {
         stage.releasePlayers()
 
         val video = state.clips.map {
-            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it), it.crop.takeIf { c -> c.size == 4 }?.toFloatArray()),
-                it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio() }
+            VideoSegment(it.uri, it.sourceInMs, it.durationMs, if (it.muted) 0f else it.volume, it.transform.toStudio(Grade.matrix(it), it.crop.takeIf { c -> c.size == 4 }?.toFloatArray(),
+                it.look.takeIf { l -> l.size == LOOK_SIZE }?.toFloatArray()),
+                it.speed, it.smooth).also { segment -> segment.effects = it.fx.toStudio(); segment.combo = it.combo }
         }
         val layers = state.layers.mapNotNull { l ->
             val t = l.transform.toStudio()
@@ -1484,6 +1567,9 @@ class EditorActivity : AppCompatActivity() {
             tool("Filters", R.drawable.xoeris_filter) { filtersPanel() }
             tool("Adjust", R.drawable.xoeris_tune) { adjustPanel() }
             tool("Crop", xime.R.drawable.xoeris_fullscreen) { cropPanel() }
+            tool("Combo", R.drawable.xoeris_ai_sparkle) { comboPanel() }
+            tool("Mask", R.drawable.ic_layers) { lookPanel("Mask", true) }
+            tool("Quality", R.drawable.xoeris_filter) { lookPanel("Video quality", false) }
             tool("Curve", R.drawable.xoeris_speed_1_00) { speedCurve() }
             tool("Replace", R.drawable.ic_layers) { replacingId = clip.id; pickReplacement.launch(arrayOf("video/*")) }
             tool("Freeze", R.drawable.ic_split) { freezeFrame() }
