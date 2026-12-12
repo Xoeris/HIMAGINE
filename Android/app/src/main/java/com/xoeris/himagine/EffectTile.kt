@@ -10,7 +10,12 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.animation.ValueAnimator
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.RuntimeShader
+import android.os.Build
 import android.view.View
+import hlib.imaging.Transition
 import android.view.animation.LinearInterpolator
 
 /**
@@ -62,6 +67,31 @@ class EffectTile(context: Context, private val effect: Int, private val label: S
         return Bitmap.createScaledBitmap(small, src.width, src.height, true)
     }
 
+    private var runtime: Any? = null
+    private var empty: Bitmap? = null
+
+    @android.annotation.SuppressLint("NewApi")
+    private fun realShader(bmp: Bitmap, p: Float): Shader? = runCatching {
+        val size = side
+        val shader = (runtime as? RuntimeShader) ?: RuntimeShader(Transition.agsl()).also { runtime = it }
+        val fit = Matrix().apply { setScale(size / bmp.width, size / bmp.height) }
+        val blank = empty ?: Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).also { empty = it }
+        val to = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(fit) }
+        val from = BitmapShader(blank, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(Matrix().apply { setScale(size / 2, size / 2) }) }
+        val v = FloatArray(Transition.UNIFORMS)
+        Transition.uniforms(effect, p, size, size, v)
+        shader.setFloatUniform("uSize", size, size)
+        shader.setFloatUniform("uEffect", v[0])
+        shader.setFloatUniform("uProgress", v[1])
+        shader.setFloatUniform("uHole", v[2], v[3], v[4], v[5])
+        shader.setFloatUniform("uTime", v[6])
+        shader.setFloatUniform("uTint", v[7], v[8], v[9])
+        shader.setInputShader("uFrom", from)
+        shader.setInputShader("uTo", to)
+        shader
+    }.getOrNull()
+
     override fun onDraw(canvas: Canvas) {
         val box = RectF(4 * d, 0f, 4 * d + side, side)
         val r = 14 * d
@@ -78,7 +108,14 @@ class EffectTile(context: Context, private val effect: Int, private val label: S
                 box.centerX() + w / 2 + dx, box.centerY() + h / 2 + dy), p)
         }
         val p = progress
-        when (effect) {
+        val real = if (Build.VERSION.SDK_INT >= 33 && effect != 0 && bmp != null) realShader(bmp, p) else null
+        if (real != null) {
+            // HLIB.Imaging.Transition's own shader, the one the preview and the export run: identical pictures.
+            canvas.translate(box.left, 0f)
+            val shaderPaint = Paint().apply { shader = real }
+            canvas.drawRect(0f, 0f, box.width(), box.height(), shaderPaint)
+            canvas.translate(-box.left, 0f)
+        } else when (effect) {
             0 -> { draw(); canvas.drawColor(0x66000000) }
             1 -> draw(p = Paint(paint).apply { alpha = (p * 255).toInt() })
             2 -> draw(dx = -box.width() * (1 - p))
